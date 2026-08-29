@@ -127,11 +127,11 @@ public class SaveSystem : MonoBehaviour
         try
         {
             string backupPath = Path.Combine(savePath, BACKUP_FILE_NAME);
-            string savePath_local = Path.Combine(savePath, SAVE_FILE_NAME);
+            string localSavePath = Path.Combine(savePath, SAVE_FILE_NAME);
 
             if (File.Exists(backupPath))
             {
-                File.Copy(backupPath, savePath_local, true);
+                File.Copy(backupPath, localSavePath, true);
                 Debug.Log("[SaveSystem] Backup restored");
             }
         }
