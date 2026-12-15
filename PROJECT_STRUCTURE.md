@@ -8,8 +8,9 @@
 - `Assets/Resources/SpeedEmpireFlat.shader`: bundled textured unlit, fog-compatible shader.
 - `Assets/Resources/SpeedEmpireBackdrop.shader`: lightweight panoramic environment shader.
 - `Assets/Editor/EnvironmentTextureImporter.cs`: mobile compression and texture import settings.
+- `Assets/Editor/PhysicsSimulationRunner.cs`: Unity Play-mode PhysX simulation against the generated track.
 - `Assets/Scripts`: disabled legacy scripts, retained for reference; these are not part of the playable game.
 - `Packages` and `ProjectSettings`: Unity project configuration.
-- `Tests`: standalone progression and road-rule checks.
+- `Tests`: standalone progression, road-rule and approximate vehicle-controller simulations.
 
 The runtime creates its visuals procedurally. There are no imported car or environment models, no online services, and no monetization integrations in the playable implementation.

@@ -181,7 +181,7 @@ namespace SpeedEmpire
             Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, Vector3.up);
             body.AddForce(-planarVelocity * planarVelocity.magnitude * (0.00045f + surfaceDrag), ForceMode.Acceleration);
 
-            float maximumYawRate = Mathf.Min(1.4f, 9.81f * 0.85f * availableGrip / Mathf.Max(4f, Mathf.Abs(forwardSpeed)));
+            float maximumYawRate = Mathf.Min(1.4f, 9.81f * 0.85f * availableGrip * handling / Mathf.Max(4f, Mathf.Abs(forwardSpeed)));
             float targetYawRate = steering * maximumYawRate * Mathf.Sign(forwardSpeed);
             body.AddTorque(Vector3.up * (targetYawRate - body.angularVelocity.y) * 4f * body.inertiaTensor.y, ForceMode.Force);
 
