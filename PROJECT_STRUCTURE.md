@@ -3,7 +3,10 @@
 - `Assets/Scenes/SpeedEmpire.unity`: bootstrap scene, included in Build Settings.
 - `Assets/SpeedEmpire/GameRules.cs`: offline progression, prices, rewards and road curves.
 - `Assets/SpeedEmpire/SpeedEmpireGame.cs`: runtime world generation, racing, input, menus, audio and local persistence.
-- `Assets/Resources/SpeedEmpireFlat.shader`: bundled unlit, fog-compatible shader.
+- `Assets/Resources/Environments`: original generated panorama and asphalt textures, loaded from Resources at runtime.
+- `Assets/Resources/SpeedEmpireFlat.shader`: bundled textured unlit, fog-compatible shader.
+- `Assets/Resources/SpeedEmpireBackdrop.shader`: lightweight panoramic environment shader.
+- `Assets/Editor/EnvironmentTextureImporter.cs`: mobile compression and texture import settings.
 - `Assets/Scripts`: disabled legacy scripts, retained for reference; these are not part of the playable game.
 - `Packages` and `ProjectSettings`: Unity project configuration.
 - `Tests`: standalone progression and road-rule checks.

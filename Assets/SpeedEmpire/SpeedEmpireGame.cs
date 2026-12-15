@@ -10,6 +10,7 @@ namespace SpeedEmpire
         private const float Length = 2200f;
         private const float RoadHalfWidth = 9f;
         private const string SaveKey = "SpeedEmpire.Progress.v1";
+        private const string SoundKey = "SpeedEmpire.SoundEnabled";
         private readonly Rect leftButton = new Rect(24, 427, 120, 86);
         private readonly Rect rightButton = new Rect(154, 427, 120, 86);
         private readonly Rect boostButton = new Rect(796, 417, 140, 96);
@@ -18,15 +19,26 @@ namespace SpeedEmpire
         private readonly float[] rivalDistance = new float[3];
         private readonly float[] rivalLane = { -4.5f, 0f, 4.5f };
         private readonly Color[] carColors = { new Color(0.1f, 0.9f, 0.92f), new Color(1f, 0.38f, 0.25f), new Color(0.78f, 0.4f, 1f) };
+        private readonly string[] panoramaNames = { "Environments/SunsetCoast", "Environments/CactusCanyon", "Environments/NeonCity" };
+        private readonly Color[] skies = { new Color(0.55f, 0.79f, 0.93f), new Color(1f, 0.72f, 0.48f), new Color(0.24f, 0.22f, 0.48f) };
         private Progress progress;
         private ScreenState state;
         private GameObject world;
         private Mesh roadMesh;
         private Transform player;
+        private Transform skyDome;
         private Camera gameCamera;
         private AudioSource engine;
+        private AudioSource music;
+        private AudioSource effects;
         private AudioClip engineClip;
+        private AudioClip musicClip;
+        private AudioClip nitroClip;
+        private AudioClip collisionClip;
+        private Texture2D asphaltTexture;
         private Shader flatShader;
+        private Shader backdropShader;
+        private Material backdropMaterial;
         private int track;
         private int raceRank;
         private int raceReward;
@@ -37,6 +49,8 @@ namespace SpeedEmpire
         private float elapsed;
         private float collisionCooldown;
         private bool boostHeld;
+        private bool wasBoosting;
+        private bool soundEnabled = true;
         private GUIStyle titleStyle;
         private GUIStyle textStyle;
         private GUIStyle smallStyle;
@@ -59,12 +73,21 @@ namespace SpeedEmpire
             QualitySettings.shadows = ShadowQuality.Disable;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.LandscapeLeft;
+            soundEnabled = PlayerPrefs.GetInt(SoundKey, 1) != 0;
+            AudioListener.volume = soundEnabled ? 1f : 0f;
             flatShader = Resources.Load<Shader>("SpeedEmpireFlat");
             if (flatShader == null)
                 throw new InvalidOperationException("The bundled SpeedEmpireFlat shader is missing.");
+            backdropShader = Resources.Load<Shader>("SpeedEmpireBackdrop");
+            if (backdropShader == null)
+                throw new InvalidOperationException("The bundled SpeedEmpireBackdrop shader is missing.");
+            asphaltTexture = Resources.Load<Texture2D>("Environments/Asphalt");
+            if (asphaltTexture == null)
+                throw new InvalidOperationException("The bundled asphalt texture is missing.");
             LoadProgress();
             CreateCamera();
             CreateAudio();
+            CreateBackdrop();
             BuildWorld();
             PositionPreview();
         }
@@ -110,18 +133,200 @@ namespace SpeedEmpire
         {
             engine = gameObject.AddComponent<AudioSource>();
             engine.loop = true;
-            engine.volume = 0.08f;
+            engine.volume = 0.11f;
+            engine.spatialBlend = 0;
+            engine.playOnAwake = false;
+            effects = gameObject.AddComponent<AudioSource>();
+            effects.spatialBlend = 0;
+            effects.playOnAwake = false;
             int sampleRate = 22050;
             float[] samples = new float[sampleRate];
             for (int i = 0; i < samples.Length; i++)
             {
                 float t = (float)i / sampleRate;
-                samples[i] = Mathf.Sin(t * Mathf.PI * 2 * 55) * 0.6f
-                    + Mathf.Sin(t * Mathf.PI * 2 * 110) * 0.2f;
+                float phase = t * Mathf.PI * 2;
+                samples[i] = Mathf.Sin(phase * 55) * 0.52f
+                    + Mathf.Sin(phase * 110) * 0.23f
+                    + Mathf.Sin(phase * 165) * 0.12f
+                    + Mathf.Sin(phase * 220) * 0.06f;
             }
             engineClip = AudioClip.Create("Engine", samples.Length, 1, sampleRate, false);
             engineClip.SetData(samples, 0);
             engine.clip = engineClip;
+            music = gameObject.AddComponent<AudioSource>();
+            music.loop = true;
+            music.volume = 0.42f;
+            music.spatialBlend = 0;
+            music.playOnAwake = false;
+            musicClip = CreateMusicClip(sampleRate);
+            music.clip = musicClip;
+            music.Play();
+            nitroClip = CreateSweepClip("Nitro whoosh", sampleRate, 0.42f, 170, 45, 0.42f);
+            collisionClip = CreateSweepClip("Race impact", sampleRate, 0.18f, 95, 34, 0.32f);
+        }
+
+        private AudioClip CreateMusicClip(int sampleRate)
+        {
+            const float beatDuration = 0.6f;
+            const float barDuration = beatDuration * 4;
+            const int bars = 4;
+            int sampleCount = Mathf.CeilToInt(sampleRate * barDuration * bars);
+            float[] samples = new float[sampleCount];
+            float[] roots = { 130.81f, 98f, 110f, 87.31f };
+            int[][] chordNotes =
+            {
+                new[] { 0, 4, 7, 12 },
+                new[] { 0, 4, 7, 12 },
+                new[] { 0, 3, 7, 12 },
+                new[] { 0, 4, 7, 12 }
+            };
+            int[][] melody =
+            {
+                new[] { 12, 16, 19, 23, 19, 16, 14, 16 },
+                new[] { 19, 16, 14, 16, 12, 16, 19, 16 },
+                new[] { 12, 15, 19, 22, 19, 15, 14, 15 },
+                new[] { 17, 16, 14, 12, 14, 16, 19, 16 }
+            };
+            float[][] chordFrequencies = new float[bars][];
+            float[][] melodyFrequencies = new float[bars][];
+            for (int bar = 0; bar < bars; bar++)
+            {
+                chordFrequencies[bar] = new float[chordNotes[bar].Length];
+                for (int note = 0; note < chordNotes[bar].Length; note++)
+                    chordFrequencies[bar][note] = roots[bar] * Mathf.Pow(2, chordNotes[bar][note] / 12f);
+                melodyFrequencies[bar] = new float[melody[bar].Length];
+                for (int note = 0; note < melody[bar].Length; note++)
+                    melodyFrequencies[bar][note] = roots[bar] * Mathf.Pow(2, melody[bar][note] / 12f);
+            }
+            uint noise = 0xC0FFEEu;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float time = i / (float)sampleRate;
+                int bar = Mathf.Min(bars - 1, (int)(time / barDuration));
+                float barTime = time - bar * barDuration;
+                float beatTime = barTime % beatDuration;
+                int beat = Mathf.Min(3, (int)(barTime / beatDuration));
+                float eighthTime = barTime % (beatDuration * 0.5f);
+                int eighth = Mathf.Min(7, (int)(barTime / (beatDuration * 0.5f)));
+                float value = 0;
+
+                for (int note = 0; note < chordFrequencies[bar].Length; note++)
+                {
+                    float frequency = chordFrequencies[bar][note];
+                    float tone = Mathf.Sin(time * frequency * (2 * Mathf.PI))
+                        + Mathf.Sin(time * frequency * 1.003f * (2 * Mathf.PI)) * 0.25f;
+                    value += tone * 0.024f;
+                }
+
+                float bassFrequency = roots[bar] * 0.5f;
+                float bassEnvelope = Mathf.Exp(-beatTime * 2.5f);
+                value += Mathf.Sin(beatTime * bassFrequency * (2 * Mathf.PI)) * bassEnvelope * 0.13f;
+                value += Mathf.Sin(beatTime * bassFrequency * 2 * (2 * Mathf.PI)) * bassEnvelope * 0.035f;
+
+                float melodyFrequency = melodyFrequencies[bar][eighth];
+                float melodyEnvelope = Mathf.Exp(-eighthTime * 7f);
+                value += Mathf.Sin(eighthTime * melodyFrequency * (2 * Mathf.PI)) * melodyEnvelope * 0.10f;
+                value += Mathf.Sin(eighthTime * melodyFrequency * 2 * (2 * Mathf.PI)) * melodyEnvelope * 0.035f;
+
+                if (beat == 0 && beatTime < 0.22f)
+                {
+                    float kickEnvelope = Mathf.Exp(-beatTime * 21f);
+                    float kickFrequency = 76f - beatTime * 120f;
+                    value += Mathf.Sin(beatTime * kickFrequency * (2 * Mathf.PI)) * kickEnvelope * 0.22f;
+                }
+                if ((beat == 1 || beat == 3) && beatTime < 0.16f)
+                {
+                    noise = noise * 1664525u + 1013904223u;
+                    float staticNoise = ((noise >> 8) / 8388608f) - 1f;
+                    value += staticNoise * Mathf.Exp(-beatTime * 27f) * 0.095f;
+                }
+                if (eighth == 2 || eighth == 6)
+                {
+                    noise = noise * 1664525u + 1013904223u;
+                    float staticNoise = ((noise >> 8) / 8388608f) - 1f;
+                    value += staticNoise * Mathf.Exp(-eighthTime * 38f) * 0.018f;
+                }
+                float fadeIn = Mathf.Clamp01(i / (sampleRate * 0.02f));
+                float fadeOut = Mathf.Clamp01((sampleCount - 1 - i) / (sampleRate * 0.02f));
+                samples[i] = Mathf.Clamp(value * fadeIn * fadeOut, -0.8f, 0.8f);
+            }
+
+            AudioClip clip = AudioClip.Create("Speed Empire arcade synth", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip CreateSweepClip(string clipName, int sampleRate, float duration, float startFrequency, float endFrequency, float volume)
+        {
+            int count = Mathf.RoundToInt(sampleRate * duration);
+            float[] samples = new float[count];
+            uint noise = (uint)clipName.GetHashCode() | 1u;
+            float phase = 0;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)count;
+                float frequency = Mathf.Lerp(startFrequency, endFrequency, t);
+                phase += Mathf.PI * 2 * frequency / sampleRate;
+                noise = noise * 1664525u + 1013904223u;
+                float staticNoise = ((noise >> 8) / 8388608f) - 1f;
+                float envelope = Mathf.Sin(Mathf.PI * t) * (1f - t * 0.45f);
+                float tone = clipName == "Race impact" ? Mathf.Sin(phase) : Mathf.Sin(phase) * 0.7f;
+                samples[i] = (tone + staticNoise * (clipName == "Race impact" ? 0.3f : 0.12f)) * envelope * volume;
+            }
+            AudioClip clip = AudioClip.Create(clipName, count, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private void CreateBackdrop()
+        {
+            Texture2D panorama = Resources.Load<Texture2D>(panoramaNames[track]);
+            if (panorama == null)
+                throw new InvalidOperationException("A panorama texture is missing for " + GameRules.TrackNames[track] + ".");
+            backdropMaterial = new Material(backdropShader);
+            backdropMaterial.mainTexture = panorama;
+
+            const int longitudeSegments = 48;
+            const int latitudeSegments = 24;
+            List<Vector3> vertices = new List<Vector3>();
+            List<Vector2> uvs = new List<Vector2>();
+            List<int> triangles = new List<int>();
+            for (int latitude = 0; latitude <= latitudeSegments; latitude++)
+            {
+                float v = latitude / (float)latitudeSegments;
+                float elevation = (0.5f - v) * Mathf.PI;
+                float radius = Mathf.Cos(elevation);
+                float y = Mathf.Sin(elevation);
+                for (int longitude = 0; longitude <= longitudeSegments; longitude++)
+                {
+                    float u = longitude / (float)longitudeSegments;
+                    float angle = u * Mathf.PI * 2;
+                    vertices.Add(new Vector3(Mathf.Sin(angle) * radius, y, Mathf.Cos(angle) * radius) * 300);
+                    uvs.Add(new Vector2(u, 1 - v));
+                    if (latitude == latitudeSegments || longitude == longitudeSegments) continue;
+                    int current = latitude * (longitudeSegments + 1) + longitude;
+                    triangles.Add(current);
+                    triangles.Add(current + longitudeSegments + 1);
+                    triangles.Add(current + 1);
+                    triangles.Add(current + 1);
+                    triangles.Add(current + longitudeSegments + 1);
+                    triangles.Add(current + longitudeSegments + 2);
+                }
+            }
+            Mesh mesh = new Mesh { name = "Low-poly panoramic sky" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.UploadMeshData(true);
+            GameObject dome = new GameObject("Panoramic environment");
+            skyDome = dome.transform;
+            skyDome.SetParent(gameCamera.transform, false);
+            MeshFilter filter = dome.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = dome.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = backdropMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         private Material MakeMaterial(Color color)
@@ -152,13 +357,27 @@ namespace SpeedEmpire
             Material glass = MakeMaterial(new Color(0.12f, 0.22f, 0.32f));
             Material wheels = MakeMaterial(new Color(0.08f, 0.09f, 0.12f));
             Material lights = MakeMaterial(new Color(1f, 0.86f, 0.5f));
-            Block("Body", new Vector3(0, 0.7f, 0), new Vector3(2.4f, 0.75f, 4.4f), body, car);
-            Block("Cabin", new Vector3(0, 1.25f, -0.25f), new Vector3(1.8f, 0.65f, 2.1f), glass, car);
+            Block("Sculpted lower chassis", new Vector3(0, 0.55f, 0), new Vector3(2.35f, 0.55f, 4.5f), wheels, car);
+            Block("Body", new Vector3(0, 0.78f, 0), new Vector3(2.2f, 0.68f, 4.35f), body, car);
+            Block("Cabin", new Vector3(0, 1.32f, -0.25f), new Vector3(1.74f, 0.72f, 2.05f), glass, car);
+            Block("Front hood", new Vector3(0, 1.03f, 1.26f), new Vector3(1.78f, 0.16f, 1.18f), body, car);
+            Block("Rear wing", new Vector3(0, 1.44f, -1.92f), new Vector3(2.55f, 0.14f, 0.3f), body, car);
             for (int x = -1; x <= 1; x += 2)
             {
                 for (int z = -1; z <= 1; z += 2)
-                    Block("Wheel", new Vector3(x * 1.2f, 0.4f, z * 1.3f), new Vector3(0.35f, 0.65f, 0.85f), wheels, car);
+                {
+                    GameObject wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    wheel.name = "Low-poly tire";
+                    wheel.transform.SetParent(car, false);
+                    wheel.transform.localPosition = new Vector3(x * 1.12f, 0.44f, z * 1.35f);
+                    wheel.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                    wheel.transform.localScale = new Vector3(0.82f, 0.34f, 0.82f);
+                    wheel.GetComponent<Renderer>().sharedMaterial = wheels;
+                    Destroy(wheel.GetComponent<Collider>());
+                    Block("Alloy hub", new Vector3(x * 1.16f, 0.44f, z * 1.35f), new Vector3(0.1f, 0.4f, 0.45f), glass, car);
+                }
                 Block("Headlight", new Vector3(x * 0.8f, 0.76f, 2.22f), new Vector3(0.45f, 0.18f, 0.05f), lights, car);
+                Block("Tail light", new Vector3(x * 0.8f, 0.76f, -2.22f), new Vector3(0.45f, 0.18f, 0.05f), lights, car);
             }
             return car;
         }
@@ -171,7 +390,6 @@ namespace SpeedEmpire
             materials.Clear();
             world = new GameObject("Generated " + GameRules.TrackNames[track]);
             Transform root = world.transform;
-            Color[] skies = { new Color(0.55f, 0.79f, 0.93f), new Color(1f, 0.72f, 0.48f), new Color(0.24f, 0.22f, 0.48f) };
             Color[] grounds = { new Color(0.31f, 0.72f, 0.61f), new Color(0.88f, 0.66f, 0.39f), new Color(0.22f, 0.27f, 0.38f) };
             Color[] accents = { new Color(1f, 0.45f, 0.38f), new Color(0.95f, 0.35f, 0.22f), new Color(0.2f, 0.9f, 0.95f) };
             gameCamera.backgroundColor = skies[track];
@@ -186,10 +404,12 @@ namespace SpeedEmpire
             Material accent = MakeMaterial(accents[track]);
             Material prop = MakeMaterial(track == 1 ? new Color(0.35f, 0.62f, 0.35f) : new Color(0.25f, 0.55f, 0.5f));
             Material trunk = MakeMaterial(new Color(0.51f, 0.35f, 0.25f));
+            road.mainTexture = asphaltTexture;
             Block("Ground", new Vector3(0, -0.2f, Length / 2), new Vector3(400, 0.3f, Length + 500), ground, root);
 
             const int segments = 440;
             Vector3[] vertices = new Vector3[(segments + 1) * 2];
+            Vector2[] uvs = new Vector2[vertices.Length];
             int[] triangles = new int[segments * 6];
             for (int i = 0; i <= segments; i++)
             {
@@ -197,6 +417,8 @@ namespace SpeedEmpire
                 float center = GameRules.RoadCenter(z, track);
                 vertices[i * 2] = new Vector3(center - RoadHalfWidth, 0, z);
                 vertices[i * 2 + 1] = new Vector3(center + RoadHalfWidth, 0, z);
+                uvs[i * 2] = new Vector2(0, z / 18f);
+                uvs[i * 2 + 1] = new Vector2(1, z / 18f);
                 if (i == segments) continue;
                 int v = i * 2;
                 int t = i * 6;
@@ -206,6 +428,7 @@ namespace SpeedEmpire
             GameObject roadObject = new GameObject("Road");
             roadObject.transform.SetParent(root, false);
             roadMesh = new Mesh { name = "Generated road", vertices = vertices, triangles = triangles };
+            roadMesh.uv = uvs;
             roadMesh.RecalculateNormals();
             roadObject.AddComponent<MeshFilter>().sharedMesh = roadMesh;
             roadObject.AddComponent<MeshRenderer>().sharedMaterial = road;
@@ -247,7 +470,22 @@ namespace SpeedEmpire
             StaticBatchingUtility.Combine(world);
             player = CreateCar("Player", carColors[progress.selectedCar], root);
             for (int i = 0; i < rivals.Length; i++)
+            {
                 rivals[i] = CreateCar("Rival " + (i + 1), carColors[(i + 1) % carColors.Length], root);
+                rivals[i].gameObject.SetActive(false);
+            }
+            SetPanorama();
+        }
+
+        private void SetPanorama()
+        {
+            if (backdropMaterial == null) return;
+            Texture2D panorama = Resources.Load<Texture2D>(panoramaNames[track]);
+            if (panorama == null)
+                throw new InvalidOperationException("A panorama texture is missing for " + GameRules.TrackNames[track] + ".");
+            backdropMaterial.mainTexture = panorama;
+            gameCamera.backgroundColor = skies[track];
+            RenderSettings.fogColor = skies[track];
         }
 
         private void PositionPreview()
@@ -258,9 +496,12 @@ namespace SpeedEmpire
             {
                 rivals[i].position = new Vector3((i - 1) * 4, 0, 18);
                 rivals[i].rotation = Quaternion.Euler(0, 180, 0);
+                rivals[i].gameObject.SetActive(false);
             }
-            gameCamera.transform.position = new Vector3(0, 5, -12);
-            gameCamera.transform.LookAt(new Vector3(0, 1, 8));
+            gameCamera.transform.position = new Vector3(-19, 7, -2);
+            gameCamera.transform.LookAt(new Vector3(-9, 1.3f, 16));
+            skyDome.position = gameCamera.transform.position;
+            skyDome.rotation = gameCamera.transform.rotation * Quaternion.Euler(0, 180, 0);
         }
 
         private void StartRace()
@@ -272,7 +513,10 @@ namespace SpeedEmpire
             elapsed = 0;
             collisionCooldown = 0;
             for (int i = 0; i < rivals.Length; i++) rivalDistance[i] = 18 + i * 7;
+            for (int i = 0; i < rivals.Length; i++) rivals[i].gameObject.SetActive(true);
+            wasBoosting = false;
             state = ScreenState.Racing;
+            music.volume = 0.24f;
             engine.Play();
         }
 
@@ -292,6 +536,8 @@ namespace SpeedEmpire
             elapsed += dt;
             collisionCooldown = Mathf.Max(0, collisionCooldown - dt);
             bool boosting = boostHeld && nitro > 0.01f;
+            if (boosting && !wasBoosting) effects.PlayOneShot(nitroClip);
+            wasBoosting = boosting;
             nitro = Mathf.Clamp01(nitro + (boosting ? -0.23f : 0.045f) * dt);
             float topSpeed = 63 + progress.selectedCar * 2 + progress.upgrade * 1.5f + (boosting ? 24 : 0);
             if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)) topSpeed *= 0.55f;
@@ -315,11 +561,14 @@ namespace SpeedEmpire
                     speed *= 0.62f;
                     lane = Mathf.Clamp(lane + (lane >= rivalLane[i] ? 1.5f : -1.5f), -7.8f, 7.8f);
                     collisionCooldown = 1.2f;
+                    effects.PlayOneShot(collisionClip);
                 }
             }
             Vector3 target = player.position + new Vector3(-Mathf.Sin(heading * Mathf.Deg2Rad) * 11, 6, -Mathf.Cos(heading * Mathf.Deg2Rad) * 11);
             gameCamera.transform.position = Vector3.Lerp(gameCamera.transform.position, target, 1 - Mathf.Exp(-5 * dt));
             gameCamera.transform.LookAt(player.position + new Vector3(0, 1.2f, 13));
+            skyDome.position = gameCamera.transform.position;
+            skyDome.rotation = gameCamera.transform.rotation * Quaternion.Euler(0, 180, 0);
             gameCamera.fieldOfView = Mathf.Lerp(gameCamera.fieldOfView, boosting ? 72 : 62, dt * 3);
             engine.pitch = Mathf.Clamp(0.7f + speed / 100, 0.7f, 1.7f);
             if (distance >= Length) FinishRace();
@@ -333,27 +582,42 @@ namespace SpeedEmpire
             raceReward = progress.FinishRace(raceRank, track);
             SaveProgress();
             state = ScreenState.Results;
+            music.volume = 0.42f;
             engine.Stop();
         }
 
         private void Pause()
         {
             state = ScreenState.Paused;
+            music.volume = 0.42f;
             engine.Pause();
+            music.Pause();
         }
 
         private void Resume()
         {
             state = ScreenState.Racing;
+            music.volume = 0.24f;
             engine.UnPause();
+            music.UnPause();
         }
 
         private void ReturnToMenu()
         {
             engine.Stop();
             state = ScreenState.Menu;
+            music.volume = 0.42f;
+            music.UnPause();
             BuildWorld();
             PositionPreview();
+        }
+
+        private void ToggleSound()
+        {
+            soundEnabled = !soundEnabled;
+            AudioListener.volume = soundEnabled ? 1f : 0f;
+            PlayerPrefs.SetInt(SoundKey, soundEnabled ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         private void OnApplicationPause(bool paused)
@@ -370,7 +634,11 @@ namespace SpeedEmpire
         private void OnDestroy()
         {
             if (engineClip != null) Destroy(engineClip);
+            if (musicClip != null) Destroy(musicClip);
+            if (nitroClip != null) Destroy(nitroClip);
+            if (collisionClip != null) Destroy(collisionClip);
             if (roadMesh != null) Destroy(roadMesh);
+            if (backdropMaterial != null) Destroy(backdropMaterial);
             foreach (Material material in materials) if (material != null) Destroy(material);
         }
 
@@ -398,7 +666,7 @@ namespace SpeedEmpire
         private void InitStyles()
         {
             if (titleStyle != null) return;
-            titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 36, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             titleStyle.normal.textColor = Color.white;
             textStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = true };
             textStyle.normal.textColor = Color.white;
@@ -410,7 +678,7 @@ namespace SpeedEmpire
         private void Panel(Rect rect)
         {
             Color old = GUI.color;
-            GUI.color = new Color(0.08f, 0.14f, 0.22f, 0.88f);
+            GUI.color = new Color(0.035f, 0.07f, 0.12f, 0.98f);
             GUI.Box(rect, GUIContent.none, boxStyle);
             GUI.color = old;
         }
@@ -429,32 +697,34 @@ namespace SpeedEmpire
 
         private void DrawMenu()
         {
-            Panel(new Rect(190, 18, 580, 500));
-            GUI.Label(new Rect(200, 30, 560, 62), "SPEED EMPIRE", titleStyle);
-            GUI.Label(new Rect(220, 92, 520, 25), "BRIGHT ROADS. BIG RIVALRIES.", smallStyle);
-            GUI.Label(new Rect(220, 122, 520, 28), "CREDITS  " + progress.credits + "     WINS  " + progress.wins, textStyle);
-            GUI.Label(new Rect(260, 163, 440, 26), "DESTINATION", smallStyle);
-            if (GUI.Button(new Rect(225, 195, 70, 42), "<", buttonStyle))
+            Panel(new Rect(18, 18, 442, 504));
+            GUI.Label(new Rect(30, 29, 418, 50), "SPEED EMPIRE", titleStyle);
+            GUI.Label(new Rect(40, 78, 398, 26), "THE ROAD IS YOURS.", smallStyle);
+            GUI.Label(new Rect(40, 112, 260, 30), "CR " + progress.credits + "     WINS " + progress.wins, textStyle);
+            if (GUI.Button(new Rect(315, 110, 125, 34), soundEnabled ? "SOUND ON" : "SOUND OFF", buttonStyle))
+                ToggleSound();
+            GUI.Label(new Rect(40, 157, 398, 26), "CHOOSE YOUR NEXT DESTINATION", smallStyle);
+            if (GUI.Button(new Rect(42, 190, 64, 42), "<", buttonStyle))
             {
                 track = (track + progress.unlockedTrack) % (progress.unlockedTrack + 1);
                 BuildWorld();
                 PositionPreview();
             }
-            GUI.Label(new Rect(300, 195, 360, 42), GameRules.TrackNames[track] + "  " + (track + 1) + "/3", textStyle);
-            if (GUI.Button(new Rect(665, 195, 70, 42), ">", buttonStyle))
+            GUI.Label(new Rect(108, 190, 250, 42), GameRules.TrackNames[track] + "  " + (track + 1) + "/3", textStyle);
+            if (GUI.Button(new Rect(360, 190, 64, 42), ">", buttonStyle))
             {
                 track = (track + 1) % (progress.unlockedTrack + 1);
                 BuildWorld();
                 PositionPreview();
             }
-            GUI.Label(new Rect(250, 240, 460, 24), "Win a race to unlock the next destination", smallStyle);
-            GUI.Label(new Rect(250, 275, 460, 26), "GARAGE  |  ENGINE " + progress.upgrade + "/" + GameRules.MaxUpgrade, smallStyle);
+            GUI.Label(new Rect(40, 233, 398, 24), "WIN A RACE TO UNLOCK NEW DESTINATIONS", smallStyle);
+            GUI.Label(new Rect(40, 273, 398, 26), "GARAGE  |  ENGINE " + progress.upgrade + "/" + GameRules.MaxUpgrade, smallStyle);
             for (int i = 0; i < GameRules.CarCount; i++)
             {
                 int car = i;
                 bool owned = (progress.ownedCars & (1 << car)) != 0;
                 string label = GameRules.CarNames[car] + (progress.selectedCar == car ? "\nSELECTED" : owned ? "\nSELECT" : "\n" + GameRules.CarPrices[car] + " CR");
-                if (GUI.Button(new Rect(225 + i * 175, 307, 160, 62), label, buttonStyle) && progress.SelectOrBuyCar(car))
+                if (GUI.Button(new Rect(42 + i * 128, 305, 122, 62), label, buttonStyle) && progress.SelectOrBuyCar(car))
                 {
                     SaveProgress();
                     BuildWorld();
@@ -462,9 +732,9 @@ namespace SpeedEmpire
                 }
             }
             string upgrade = progress.upgrade == GameRules.MaxUpgrade ? "ENGINE MAXED" : "UPGRADE ENGINE  " + GameRules.UpgradeCost(progress.upgrade) + " CR";
-            if (GUI.Button(new Rect(225, 385, 250, 54), upgrade, buttonStyle) && progress.BuyUpgrade()) SaveProgress();
-            if (GUI.Button(new Rect(490, 385, 245, 54), "RACE  >", buttonStyle)) StartRace();
-            GUI.Label(new Rect(220, 451, 520, 45), "AUTO-ACCELERATE  |  STEER: A/D OR ARROWS  |  BOOST: SPACE\nON MOBILE: HOLD THE ON-SCREEN CONTROLS", smallStyle);
+            if (GUI.Button(new Rect(42, 382, 184, 55), upgrade, buttonStyle) && progress.BuyUpgrade()) SaveProgress();
+            if (GUI.Button(new Rect(240, 382, 184, 55), "START RACE  >", buttonStyle)) StartRace();
+            GUI.Label(new Rect(35, 449, 408, 59), "AUTO-ACCELERATE  |  STEER: A/D OR ARROWS\nBOOST: SPACE  |  MOBILE: HOLD THE ON-SCREEN CONTROLS", smallStyle);
         }
 
         private int CurrentRank()
