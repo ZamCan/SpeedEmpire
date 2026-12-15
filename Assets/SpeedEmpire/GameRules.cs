@@ -8,6 +8,11 @@ namespace SpeedEmpire
         public const int TrackCount = 3;
         public const int CarCount = 3;
         public const int MaxUpgrade = 5;
+        public const float WreckDamageThreshold = 100f;
+        public const float WreckImpactSpeed = 24f;
+        public const float WaterRecoverySeconds = 2.4f;
+        public const float WreckRecoverySeconds = 2.8f;
+        public const float OffRoadGrip = 0.42f;
         public static readonly string[] TrackNames = { "SUNSET COAST", "CACTUS CANYON", "NEON CITY" };
         public static readonly string[] CarNames = { "COMET", "BOLT", "NOVA" };
         public static readonly int[] CarPrices = { 0, 900, 2200 };
@@ -28,6 +33,19 @@ namespace SpeedEmpire
             float fade = Math.Min(1f, Math.Max(0f, z / 150f));
             return (float)(Math.Sin(z * (0.0045 + track * 0.0007)) * 23
                 + Math.Sin(z * 0.011) * 5) * fade;
+        }
+
+        public static float ImpactDamage(float impactSpeed, float barrierAngle)
+        {
+            double angle = Math.Max(0, Math.Min(90, barrierAngle)) * Math.PI / 180;
+            double closingSpeed = Math.Max(0, impactSpeed - 3);
+            return (float)(closingSpeed * closingSpeed * Math.Sin(angle) * 0.22);
+        }
+
+        public static bool ShouldWreck(float impactSpeed, float barrierAngle, float totalDamage)
+        {
+            return totalDamage >= WreckDamageThreshold
+                || (impactSpeed >= WreckImpactSpeed && barrierAngle >= 66);
         }
     }
 

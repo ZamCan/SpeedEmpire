@@ -29,10 +29,16 @@ bool rejected = false;
 try { new Progress().FinishRace(1, 2); }
 catch (ArgumentOutOfRangeException) { rejected = true; }
 Check(rejected, "Locked races cannot award progress.");
+Check(GameRules.ImpactDamage(0, 90) == 0, "A stationary car cannot take collision damage.");
+Check(GameRules.ImpactDamage(12, 90) < GameRules.WreckDamageThreshold, "A normal-speed barrier impact should deflect, not wreck.");
+Check(GameRules.ImpactDamage(30, 0) == 0, "A glancing rail scrape should not cause a heavy wreck.");
+Check(GameRules.ShouldWreck(25, 80, GameRules.ImpactDamage(25, 80)), "A fast, near-perpendicular barrier impact should wreck the car.");
+Check(!GameRules.ShouldWreck(12, 90, GameRules.ImpactDamage(12, 90)), "An ordinary perpendicular impact should only turn or damage the car.");
+Check(GameRules.WaterRecoverySeconds > 0 && GameRules.WreckRecoverySeconds > 0, "Water and wreck recovery must have finite timers.");
 for (int track = 0; track < GameRules.TrackCount; track++)
 {
     Check(GameRules.RoadCenter(0, track) == 0, "Each road starts at the grid.");
     for (int z = 0; z < 2200; z += 5)
         Check(Math.Abs(GameRules.RoadCenter(z + 5, track) - GameRules.RoadCenter(z, track)) < 2, "Road curves must remain driveable.");
 }
-Console.WriteLine("All progression and track checks passed.");
+Console.WriteLine("All progression, track, and collision checks passed.");
