@@ -1,0 +1,4 @@
+{
+  "name": "SpeedEmpire.Legacy",
+  "defineConstraints": ["SPEEDEMPIRE_LEGACY"]
+}
