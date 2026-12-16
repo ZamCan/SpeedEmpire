@@ -7,15 +7,16 @@ namespace SpeedEmpire
     public sealed class SpeedEmpireGame : MonoBehaviour
     {
         private enum ScreenState { Menu, Racing, Paused, Results }
+        private enum SurfaceKind { Shoulder, Water, Terrain }
         private const float Length = 2200f;
-        private const float RoadHalfWidth = 9f;
+        private const float RoadHalfWidth = GameRules.RoadHalfWidth;
         private const string SaveKey = "SpeedEmpire.Progress.v1";
         private const string SoundKey = "SpeedEmpire.SoundEnabled";
         private readonly Rect leftButton = new Rect(24, 427, 120, 86);
         private readonly Rect rightButton = new Rect(154, 427, 120, 86);
         private readonly Rect boostButton = new Rect(796, 417, 140, 96);
         private readonly List<Material> materials = new List<Material>();
-        private readonly List<PhysicMaterial> physicsMaterials = new List<PhysicMaterial>();
+        private readonly List<PhysicsMaterial> physicsMaterials = new List<PhysicsMaterial>();
         private readonly List<Mesh> generatedMeshes = new List<Mesh>();
         private readonly Transform[] rivals = new Transform[3];
         private readonly ArcadeVehicle[] rivalCars = new ArcadeVehicle[3];
@@ -343,15 +344,15 @@ namespace SpeedEmpire
             return material;
         }
 
-        private PhysicMaterial MakePhysicsMaterial(string name, float friction, float bounce)
+        private PhysicsMaterial MakePhysicsMaterial(string name, float friction, float bounce)
         {
-            PhysicMaterial material = new PhysicMaterial(name)
+            PhysicsMaterial material = new PhysicsMaterial(name)
             {
                 staticFriction = friction,
                 dynamicFriction = friction * 0.82f,
                 bounciness = bounce,
-                frictionCombine = PhysicMaterialCombine.Average,
-                bounceCombine = PhysicMaterialCombine.Minimum
+                frictionCombine = PhysicsMaterialCombine.Average,
+                bounceCombine = PhysicsMaterialCombine.Minimum
             };
             physicsMaterials.Add(material);
             return material;
@@ -488,26 +489,42 @@ namespace SpeedEmpire
             triangles.Add(d); triangles.Add(c); triangles.Add(a);
         }
 
-        private Mesh BuildSideSurfaceMesh(float innerOffset, float outerOffset, float height)
+        private Mesh BuildSideSurfaceMesh(float innerOffset, float outerOffset, SurfaceKind kind)
         {
             const int samples = 220;
-            Vector3[] vertices = new Vector3[(samples + 1) * 4];
-            int[] triangles = new int[samples * 2 * 12];
+            int bands = kind == SurfaceKind.Terrain ? 6 : 1;
+            int rowSize = (bands + 1) * 2;
+            Vector3[] vertices = new Vector3[(samples + 1) * rowSize];
+            int[] triangles = new int[samples * bands * 12];
             for (int i = 0; i <= samples; i++)
             {
                 float z = Length * i / samples;
                 float center = GameRules.RoadCenter(z, track);
-                int v = i * 4;
-                vertices[v] = new Vector3(center - innerOffset, height, z);
-                vertices[v + 1] = new Vector3(center - outerOffset, height, z);
-                vertices[v + 2] = new Vector3(center + innerOffset, height, z);
-                vertices[v + 3] = new Vector3(center + outerOffset, height, z);
+                int v = i * rowSize;
+                for (int sideIndex = 0; sideIndex < 2; sideIndex++)
+                {
+                    int side = sideIndex == 0 ? -1 : 1;
+                    for (int band = 0; band <= bands; band++)
+                    {
+                        float offset = Mathf.Lerp(innerOffset, outerOffset, band / (float)bands) * side;
+                        float height = kind == SurfaceKind.Water ? GameRules.CoastalWaterLevel
+                            : kind == SurfaceKind.Shoulder ? GameRules.RoadSurfaceHeight(z, offset, track) - 0.025f
+                            : GameRules.TerrainHeight(z, offset, track);
+                        vertices[v + sideIndex * (bands + 1) + band] = new Vector3(center + offset, height, z);
+                    }
+                }
                 if (i == samples) continue;
 
-                int current = i * 24;
-                int next = v + 4;
-                AddQuadToArray(triangles, current, v, v + 1, next + 1, next);
-                AddQuadToArray(triangles, current + 12, v + 2, next + 2, next + 3, v + 3);
+                for (int band = 0; band < bands; band++)
+                {
+                    int t = (i * bands + band) * 12;
+                    int left = v + band;
+                    int right = v + bands + 1 + band;
+                    triangles[t] = left; triangles[t + 1] = left + 1; triangles[t + 2] = left + rowSize + 1;
+                    triangles[t + 3] = left; triangles[t + 4] = left + rowSize + 1; triangles[t + 5] = left + rowSize;
+                    triangles[t + 6] = right; triangles[t + 7] = right + rowSize; triangles[t + 8] = right + rowSize + 1;
+                    triangles[t + 9] = right; triangles[t + 10] = right + rowSize + 1; triangles[t + 11] = right + 1;
+                }
             }
             Mesh mesh = new Mesh { name = "Generated roadside surface" };
             mesh.vertices = vertices;
@@ -516,19 +533,11 @@ namespace SpeedEmpire
             return mesh;
         }
 
-        private void AddQuadToArray(int[] triangles, int offset, int a, int b, int c, int d)
-        {
-            triangles[offset] = a; triangles[offset + 1] = b; triangles[offset + 2] = c;
-            triangles[offset + 3] = a; triangles[offset + 4] = c; triangles[offset + 5] = d;
-            triangles[offset + 6] = c; triangles[offset + 7] = b; triangles[offset + 8] = a;
-            triangles[offset + 9] = d; triangles[offset + 10] = c; triangles[offset + 11] = a;
-        }
-
-        private void CreateSideSurface(string name, float innerOffset, float outerOffset, float height, Material material, Transform parent, bool hasCollider)
+        private void CreateSideSurface(string name, float innerOffset, float outerOffset, SurfaceKind kind, Material material, Transform parent, bool hasCollider)
         {
             GameObject surface = new GameObject(name);
             surface.transform.SetParent(parent, false);
-            Mesh mesh = BuildSideSurfaceMesh(innerOffset, outerOffset, height);
+            Mesh mesh = BuildSideSurfaceMesh(innerOffset, outerOffset, kind);
             generatedMeshes.Add(mesh);
             surface.AddComponent<MeshFilter>().sharedMesh = mesh;
             surface.AddComponent<MeshRenderer>().sharedMaterial = material;
@@ -536,8 +545,8 @@ namespace SpeedEmpire
             {
                 MeshCollider collider = surface.AddComponent<MeshCollider>();
                 collider.sharedMesh = mesh;
-                collider.sharedMaterial = MakePhysicsMaterial(name.Contains("shoulder") ? "Paved shoulder" : "Roadside dirt",
-                    name.Contains("shoulder") ? 0.78f : 0.58f, 0.01f);
+                collider.sharedMaterial = MakePhysicsMaterial(kind == SurfaceKind.Shoulder ? "Paved shoulder" : "Roadside dirt",
+                    kind == SurfaceKind.Shoulder ? 0.78f : 0.58f, 0.01f);
             }
         }
 
@@ -555,7 +564,8 @@ namespace SpeedEmpire
                 float after = GameRules.RoadCenter(Mathf.Min(Length, z + 1), track);
                 Vector3 tangent = new Vector3(after - before, 0, 2).normalized;
                 Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
-                Vector3 railCenter = new Vector3(center, 0, z) + right * side * 10.25f;
+                float railOffset = side * (RoadHalfWidth + 1.25f);
+                Vector3 railCenter = new Vector3(center, GameRules.RoadSurfaceHeight(z, railOffset, track), z);
                 Vector3 inner = right * -side * 0.13f;
                 Vector3 outer = right * side * 0.13f;
                 int v = i * verticesPerSample;
@@ -597,10 +607,14 @@ namespace SpeedEmpire
                 float z = Length * i / samples;
                 float center = GameRules.RoadCenter(z, track);
                 int v = i * 4;
-                vertices[v] = new Vector3(center - 8.25f, 0.018f, z);
-                vertices[v + 1] = new Vector3(center - 8.45f, 0.018f, z);
-                vertices[v + 2] = new Vector3(center + 8.25f, 0.018f, z);
-                vertices[v + 3] = new Vector3(center + 8.45f, 0.018f, z);
+                float leftNear = -RoadHalfWidth + 0.75f;
+                float leftFar = -RoadHalfWidth + 0.55f;
+                float rightNear = RoadHalfWidth - 0.75f;
+                float rightFar = RoadHalfWidth - 0.55f;
+                vertices[v] = new Vector3(center + leftNear, GameRules.RoadSurfaceHeight(z, leftNear, track) + 0.018f, z);
+                vertices[v + 1] = new Vector3(center + leftFar, GameRules.RoadSurfaceHeight(z, leftFar, track) + 0.018f, z);
+                vertices[v + 2] = new Vector3(center + rightNear, GameRules.RoadSurfaceHeight(z, rightNear, track) + 0.018f, z);
+                vertices[v + 3] = new Vector3(center + rightFar, GameRules.RoadSurfaceHeight(z, rightFar, track) + 0.018f, z);
                 if (i == samples) continue;
 
                 int t = i * 12;
@@ -626,7 +640,7 @@ namespace SpeedEmpire
 
         private void CreateWaterTriggers(Transform parent)
         {
-            const float spacing = 20f;
+            const float spacing = 50f;
             for (float z = spacing * 0.5f; z < Length; z += spacing)
             {
                 float center = GameRules.RoadCenter(z, track);
@@ -635,7 +649,7 @@ namespace SpeedEmpire
                 {
                     GameObject volume = new GameObject("Coastal water trigger");
                     volume.transform.SetParent(parent, false);
-                    volume.transform.position = new Vector3(center + side * 27.5f, -0.75f, z);
+                    volume.transform.position = new Vector3(center + side * 27.5f, GameRules.CoastalWaterLevel - 0.25f, z);
                     volume.transform.rotation = Quaternion.Euler(0, angle, 0);
                     BoxCollider collider = volume.AddComponent<BoxCollider>();
                     collider.isTrigger = true;
@@ -657,11 +671,11 @@ namespace SpeedEmpire
             return shape;
         }
 
-        private void CreateTree(float x, float z, float height, Material foliage, Material bark, Transform parent)
+        private void CreateTree(float x, float z, float groundHeight, float height, Material foliage, Material bark, Transform parent)
         {
             GameObject tree = new GameObject("Roadside tree");
             tree.transform.SetParent(parent, false);
-            tree.transform.localPosition = new Vector3(x, 0, z);
+            tree.transform.localPosition = new Vector3(x, groundHeight, z);
             CreatePrimitive(PrimitiveType.Cylinder, "Solid tree trunk", new Vector3(0, height * 0.5f, 0),
                 new Vector3(0.55f, height * 0.5f, 0.55f), bark, tree.transform, true);
             for (int i = 0; i < 3; i++)
@@ -676,7 +690,7 @@ namespace SpeedEmpire
         {
             DestroyWorld();
             foreach (Material material in materials) Destroy(material);
-            foreach (PhysicMaterial material in physicsMaterials) Destroy(material);
+            foreach (PhysicsMaterial material in physicsMaterials) Destroy(material);
             materials.Clear();
             physicsMaterials.Clear();
             world = new GameObject("Generated " + GameRules.TrackNames[track]);
@@ -699,18 +713,18 @@ namespace SpeedEmpire
             Material guardrail = MakeMaterial(track == 2 ? new Color(0.18f, 0.83f, 0.91f) : new Color(0.77f, 0.78f, 0.72f));
             Material water = MakeMaterial(new Color(0.08f, 0.43f, 0.62f));
             road.mainTexture = asphaltTexture;
-            CreateSideSurface("Paved shoulders", RoadHalfWidth, 11.7f, -0.025f, shoulder, root, true);
+            CreateSideSurface("Paved shoulders", RoadHalfWidth, 11.7f, SurfaceKind.Shoulder, shoulder, root, true);
             CreateGuardrail(-1, guardrail, root);
             CreateGuardrail(1, guardrail, root);
             if (track == 0)
             {
-                CreateSideSurface("Coastal water", 12f, 43f, -0.82f, water, root, false);
-                CreateSideSurface("Distant coastal land", 46f, 180f, -0.12f, ground, root, true);
+                CreateSideSurface("Coastal water", 12f, 43f, SurfaceKind.Water, water, root, false);
+                CreateSideSurface("Distant coastal land", 46f, 180f, SurfaceKind.Terrain, ground, root, true);
                 CreateWaterTriggers(root);
             }
             else
             {
-                CreateSideSurface("Roadside terrain", 11.7f, 180f, -0.12f, ground, root, true);
+                CreateSideSurface("Roadside terrain", 11.7f, 180f, SurfaceKind.Terrain, ground, root, true);
             }
 
             const int segments = 440;
@@ -721,8 +735,10 @@ namespace SpeedEmpire
             {
                 float z = Length * i / segments;
                 float center = GameRules.RoadCenter(z, track);
-                vertices[i * 2] = new Vector3(center - RoadHalfWidth, 0, z);
-                vertices[i * 2 + 1] = new Vector3(center + RoadHalfWidth, 0, z);
+                vertices[i * 2] = new Vector3(center - RoadHalfWidth,
+                    GameRules.RoadSurfaceHeight(z, -RoadHalfWidth, track), z);
+                vertices[i * 2 + 1] = new Vector3(center + RoadHalfWidth,
+                    GameRules.RoadSurfaceHeight(z, RoadHalfWidth, track), z);
                 uvs[i * 2] = new Vector2(0, z / 18f);
                 uvs[i * 2 + 1] = new Vector2(1, z / 18f);
                 if (i == segments) continue;
@@ -750,35 +766,43 @@ namespace SpeedEmpire
                 float center = GameRules.RoadCenter(z, track);
                 float nextCenter = GameRules.RoadCenter(z + 5, track);
                 float angle = Mathf.Atan2(nextCenter - center, 5) * Mathf.Rad2Deg;
-                GameObject dash = Block("Lane marking", new Vector3(center, 0.025f, z), new Vector3(0.22f, 0.03f, 7), markings, root);
-                dash.transform.rotation = Quaternion.Euler(0, angle, 0);
+                float roadHeight = GameRules.RoadSurfaceHeight(z, 0, track);
+                float roadPitch = -Mathf.Atan2(GameRules.RoadSurfaceHeight(z + 5, 0, track) - roadHeight, 5) * Mathf.Rad2Deg;
+                GameObject dash = Block("Lane marking", new Vector3(center, roadHeight + 0.025f, z), new Vector3(0.22f, 0.03f, 7), markings, root);
+                dash.transform.rotation = Quaternion.Euler(roadPitch, angle, 0);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     if (i % 2 == 0)
                     {
-                        Block("Roadside marker", new Vector3(center + side * 12.2f, 0.5f, z), new Vector3(0.35f, 1, 0.35f), accent, root);
+                        float markerOffset = side * (RoadHalfWidth + GameRules.ShoulderWidth + 0.8f);
+                        Block("Roadside marker", new Vector3(center + markerOffset,
+                            GameRules.RoadSurfaceHeight(z, markerOffset, track) + 0.5f, z),
+                            new Vector3(0.35f, 1, 0.35f), accent, root);
                         float height = track == 2 ? 5 + (i % 7) * 1.8f : 2 + (i % 4);
                         float x = center + side * (track == 0 ? 53 + i % 3 * 6 : 18 + i % 3 * 5);
+                        float terrainHeight = GameRules.TerrainHeight(z, x - center, track);
                         if (track == 0)
                         {
-                            CreateTree(x, z, height + 2.5f, prop, trunk, root);
+                            CreateTree(x, z, terrainHeight, height + 2.5f, prop, trunk, root);
                         }
                         else if (track == 1)
                         {
-                            CreatePrimitive(PrimitiveType.Cylinder, "Solid cactus trunk", new Vector3(x, height / 2, z),
+                            CreatePrimitive(PrimitiveType.Cylinder, "Solid cactus trunk", new Vector3(x, terrainHeight + height / 2, z),
                                 new Vector3(0.65f, height / 2, 0.65f), prop, root, true);
-                            Block("Cactus arms", new Vector3(x, height * 0.65f, z), new Vector3(3.2f, 0.7f, 0.8f), prop, root);
+                            Block("Cactus arms", new Vector3(x, terrainHeight + height * 0.65f, z), new Vector3(3.2f, 0.7f, 0.8f), prop, root);
                         }
                         else
                         {
-                            CreatePrimitive(PrimitiveType.Cube, "Solid roadside building", new Vector3(x, height / 2, z),
+                            CreatePrimitive(PrimitiveType.Cube, "Solid roadside building", new Vector3(x, terrainHeight + height / 2, z),
                                 new Vector3(7, height, 7), prop, root, true);
-                            Block("Neon sign", new Vector3(x - side * 3.55f, height * 0.7f, z), new Vector3(0.12f, 0.7f, 4), accent, root);
+                            Block("Neon sign", new Vector3(x - side * 3.55f, terrainHeight + height * 0.7f, z), new Vector3(0.12f, 0.7f, 4), accent, root);
                         }
                     }
                 }
             }
-            Block("Finish line", new Vector3(GameRules.RoadCenter(Length - 5, track), 0.04f, Length - 5), new Vector3(18, 0.06f, 2), markings, root);
+            GameObject finish = Block("Finish line", new Vector3(GameRules.RoadCenter(Length - 5, track),
+                GameRules.RoadSurfaceHeight(Length - 5, 0, track) + 0.04f, Length - 5), new Vector3(18, 0.06f, 2), markings, root);
+            finish.transform.rotation = RoadRotation(Length - 5, 0);
             StaticBatchingUtility.Combine(world);
             player = CreateCar("Player", carColors[progress.selectedCar], root);
             playerCar = player.GetComponent<ArcadeVehicle>();
@@ -815,11 +839,11 @@ namespace SpeedEmpire
 
         private void PositionPreview()
         {
-            player.position = new Vector3(0, 0, 4);
+            player.position = RoadSpawn(4, 0);
             player.rotation = Quaternion.Euler(0, 180, 0);
             for (int i = 0; i < rivals.Length; i++)
             {
-                rivals[i].position = new Vector3((i - 1) * 4, 0, 18);
+                rivals[i].position = RoadSpawn(18, (i - 1) * 4);
                 rivals[i].rotation = Quaternion.Euler(0, 180, 0);
                 rivals[i].gameObject.SetActive(false);
             }
@@ -829,20 +853,25 @@ namespace SpeedEmpire
             skyDome.rotation = gameCamera.transform.rotation * Quaternion.Euler(0, 180, 0);
         }
 
-        private Quaternion RoadRotation(float z)
+        private Quaternion RoadRotation(float z, float laneOffset = 0)
         {
-            float heading = Mathf.Atan2(GameRules.RoadCenter(z + 5, track) - GameRules.RoadCenter(z, track), 5) * Mathf.Rad2Deg;
-            return Quaternion.Euler(0, heading, 0);
+            Vector3 tangent = new Vector3(GameRules.RoadCenter(z + 5, track) - GameRules.RoadCenter(z, track),
+                GameRules.RoadSurfaceHeight(z + 5, laneOffset, track)
+                    - GameRules.RoadSurfaceHeight(z, laneOffset, track), 5);
+            Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
+            Vector3 normal = Vector3.Cross(tangent, right).normalized;
+            return Quaternion.LookRotation(tangent, normal);
         }
 
         private Vector3 RoadSpawn(float z, float laneOffset)
         {
-            return new Vector3(GameRules.RoadCenter(z, track) + laneOffset, 0.18f, z);
+            return new Vector3(GameRules.RoadCenter(z, track) + laneOffset,
+                GameRules.RoadSurfaceHeight(z, laneOffset, track) + 0.18f, z);
         }
 
         private void PlaceVehicle(ArcadeVehicle car, float z, float laneOffset)
         {
-            Quaternion rotation = RoadRotation(z);
+            Quaternion rotation = RoadRotation(z, laneOffset);
             car.StartRaceAt(RoadSpawn(z, laneOffset), rotation);
         }
 
@@ -898,8 +927,11 @@ namespace SpeedEmpire
                 : Mathf.Abs(lane) <= 11.7f ? 0.72f : GameRules.OffRoadGrip;
             playerCar.SetSurface(roadGrip, roadGrip < 0.5f ? 0.003f : roadGrip < 1f ? 0.001f : 0f);
             playerCar.SetControls(1f, steer, boosting, Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S));
-            if (Mathf.Abs(lane) < RoadHalfWidth - 1f && player.position.y > -0.4f && player.position.y < 0.8f)
-                playerCar.RememberSafePose(RoadSpawn(Mathf.Max(0, player.position.z), lane), RoadRotation(Mathf.Max(0, player.position.z)));
+            float playerRoadHeight = GameRules.RoadSurfaceHeight(player.position.z, lane, track);
+            if (playerCar.Condition == VehicleCondition.Driving && Mathf.Abs(lane) < RoadHalfWidth - 1f
+                && player.position.y > playerRoadHeight - 0.4f && player.position.y < playerRoadHeight + 0.8f)
+                playerCar.RememberSafePose(RoadSpawn(Mathf.Max(0, player.position.z), lane),
+                    RoadRotation(Mathf.Max(0, player.position.z), lane));
             if (playerCar.Condition == VehicleCondition.Driving && !engine.isPlaying) engine.Play();
             else if (playerCar.Condition != VehicleCondition.Driving && engine.isPlaying) engine.Stop();
 
@@ -907,17 +939,19 @@ namespace SpeedEmpire
             {
                 float rivalZ = rivals[i].position.z;
                 rivalDistance[i] = Mathf.Clamp(rivalZ, 0, Length);
-                float targetZ = Mathf.Min(Length, rivalZ + 28f);
-                Vector3 target = new Vector3(GameRules.RoadCenter(targetZ, track) + rivalLane[i], rivals[i].position.y, targetZ);
-                Vector3 direction = Vector3.ProjectOnPlane(target - rivals[i].position, Vector3.up).normalized;
-                float aiSteer = Mathf.Clamp(Vector3.SignedAngle(rivals[i].forward, direction, Vector3.up) / 38f, -1f, 1f);
                 float aiLane = rivals[i].position.x - GameRules.RoadCenter(rivalZ, track);
                 float aiGrip = Mathf.Abs(aiLane) <= RoadHalfWidth + 0.5f ? 1f : GameRules.OffRoadGrip;
+                float heading = Mathf.Atan2(rivals[i].forward.x, rivals[i].forward.z);
+                float aiSteer = GameRules.RivalSteering(rivalZ, rivals[i].position.x, heading,
+                    rivalCars[i].SpeedKph / 3.6f, aiGrip, track, rivalLane[i]);
                 rivalCars[i].SetSurface(aiGrip, aiGrip < 0.5f ? 0.003f : 0f);
                 rivalCars[i].SetControls(rivalCars[i].Condition == VehicleCondition.Driving ? 1f : 0f,
                     aiSteer, false, false);
-                if (Mathf.Abs(aiLane) < RoadHalfWidth - 1f && rivals[i].position.y > -0.4f && rivals[i].position.y < 0.8f)
-                    rivalCars[i].RememberSafePose(RoadSpawn(Mathf.Max(0, rivalZ), aiLane), RoadRotation(Mathf.Max(0, rivalZ)));
+                float aiRoadHeight = GameRules.RoadSurfaceHeight(rivalZ, aiLane, track);
+                if (rivalCars[i].Condition == VehicleCondition.Driving && Mathf.Abs(aiLane) < RoadHalfWidth - 1f
+                    && rivals[i].position.y > aiRoadHeight - 0.4f && rivals[i].position.y < aiRoadHeight + 0.8f)
+                    rivalCars[i].RememberSafePose(RoadSpawn(Mathf.Max(0, rivalZ), aiLane),
+                        RoadRotation(Mathf.Max(0, rivalZ), aiLane));
             }
             speed = playerCar.SpeedKph / 3.6f;
             Vector3 forward = Vector3.ProjectOnPlane(player.forward, Vector3.up).normalized;
@@ -935,7 +969,7 @@ namespace SpeedEmpire
         private void RecoverPlayer()
         {
             float z = Mathf.Clamp(distance, 0, Length - 20);
-            playerCar.Recover(RoadSpawn(z, -3f), RoadRotation(z));
+            playerCar.Recover(RoadSpawn(z, -3f), RoadRotation(z, -3f));
             speed = 0;
             engine.Play();
         }
@@ -1012,7 +1046,7 @@ namespace SpeedEmpire
             if (backdropMesh != null) Destroy(backdropMesh);
             if (backdropMaterial != null) Destroy(backdropMaterial);
             foreach (Material material in materials) if (material != null) Destroy(material);
-            foreach (PhysicMaterial material in physicsMaterials) if (material != null) Destroy(material);
+            foreach (PhysicsMaterial material in physicsMaterials) if (material != null) Destroy(material);
         }
 
         private void UpdateGuiTransform()

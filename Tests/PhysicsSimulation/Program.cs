@@ -63,6 +63,9 @@ Check(dirt.SpeedKph < normalSpeed * 0.75f, "Off-road grip and drag should reduce
 normal.SetControls(0, 0, false, true);
 Step(normal, 1);
 Check(normal.SpeedKph < normalSpeed - 20, "Braking should slow the car.");
+normal.SetControls(1, 0, true, true);
+Step(normal, 10);
+Check(normal.SpeedKph < 0.1f, "Holding the brake should stop the car without reversing or accelerating.");
 
 var steer = NewVehicle();
 steer.SetControls(1, 0, false, false);
@@ -124,6 +127,37 @@ for (int i = 0; i < 60; i++)
         car.SetControls(1f, steering, phase % 4 == 0, phase % 7 == 0);
         Step(car, 0.5f);
         Check(float.IsFinite(car.SpeedKph) && car.SpeedKph < 400f, "Stress scenario produced invalid speed.");
+    }
+}
+
+for (int track = 0; track < GameRules.TrackCount; track++)
+{
+    foreach (float targetLane in new[] { -4.7f, 0f, 4.7f })
+    {
+        var aiDriver = NewVehicle(true);
+        float z = 22f;
+        float x = GameRules.RoadCenter(z, track) + targetLane;
+        float heading = MathF.Atan2(GameRules.RoadCenter(z + 5f, track) - GameRules.RoadCenter(z, track), 5f);
+        aiDriver.StartRaceAt(new Vector3(x, GameRules.RoadSurfaceHeight(z, targetLane, track), z),
+            new Quaternion { yaw = heading });
+        float maxDeviation = 0;
+        for (int frame = 0; frame < 6000 && aiDriver.Body.position.z < 2200f; frame++)
+        {
+            z = aiDriver.Body.position.z;
+            x = aiDriver.Body.position.x;
+            float lane = x - GameRules.RoadCenter(z, track);
+            maxDeviation = MathF.Max(maxDeviation, MathF.Abs(lane - targetLane));
+            float grip = MathF.Abs(lane) <= 9.5f ? 1f : GameRules.OffRoadGrip;
+            float steering = GameRules.RivalSteering(z, x, aiDriver.transform.rotation.yaw,
+                aiDriver.SpeedKph / 3.6f, grip, track, targetLane);
+            aiDriver.SetSurface(grip, grip < 0.5f ? 0.003f : 0f);
+            aiDriver.SetControls(1f, steering, false, false);
+            Invoke(aiDriver, "FixedUpdate");
+            aiDriver.Body.Step(Time.fixedDeltaTime);
+        }
+        Check(aiDriver.Body.position.z >= 2200f, $"Track {track + 1} could not be completed in the approximate simulation.");
+        Check(maxDeviation < 4.5f, $"Track {track + 1} AI drifted from lane {targetLane:0.0}: {maxDeviation:0.00}m.");
+        Console.WriteLine($"PASS: track {track + 1}, lane {targetLane:0.0}m, max lateral error {maxDeviation:0.00}m.");
     }
 }
 

@@ -166,12 +166,16 @@ namespace SpeedEmpire
 
             float availableGrip = surfaceGrip;
             float maximumSpeed = targetSpeed + (boosting ? 15f : 0f);
-            body.AddForce(transform.forward * throttle * acceleration * availableGrip, ForceMode.Acceleration);
+            float drivingThrottle = braking ? 0f : throttle;
+            body.AddForce(transform.forward * drivingThrottle * acceleration * availableGrip, ForceMode.Acceleration);
 
-            if (boosting && throttle > 0)
+            if (boosting && drivingThrottle > 0)
                 body.AddForce(transform.forward * 4.5f * availableGrip, ForceMode.Acceleration);
             if (braking)
-                body.AddForce(-transform.forward * Mathf.Sign(forwardSpeed) * 17f, ForceMode.Acceleration);
+            {
+                float brakeAcceleration = Mathf.Min(17f, Mathf.Abs(forwardSpeed) / delta);
+                body.AddForce(-transform.forward * Mathf.Sign(forwardSpeed) * brakeAcceleration, ForceMode.Acceleration);
+            }
 
             float speedExcess = Mathf.Max(0, forwardSpeed - maximumSpeed);
             body.AddForce(-transform.forward * speedExcess * 2f, ForceMode.Acceleration);

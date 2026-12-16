@@ -38,7 +38,31 @@ Check(GameRules.WaterRecoverySeconds > 0 && GameRules.WreckRecoverySeconds > 0, 
 for (int track = 0; track < GameRules.TrackCount; track++)
 {
     Check(GameRules.RoadCenter(0, track) == 0, "Each road starts at the grid.");
+    Check(GameRules.RoadHeight(0, track) == 0, "Each road starts at ground level.");
     for (int z = 0; z < 2200; z += 5)
+    {
         Check(Math.Abs(GameRules.RoadCenter(z + 5, track) - GameRules.RoadCenter(z, track)) < 2, "Road curves must remain driveable.");
+        float height = GameRules.RoadHeight(z, track);
+        float next = GameRules.RoadHeight(z + 5, track);
+        Check(float.IsFinite(height) && height >= 0 && Math.Abs(next - height) / 5 < 0.04f,
+            "Road elevation must be finite, above sea level, and within a 4% grade.");
+        float leftBank = GameRules.RoadBankSlope(z, track);
+        float rightBank = GameRules.RoadBankSlope(z, track);
+        Check(Math.Abs(leftBank) < 0.13f && Math.Abs(leftBank - rightBank) < 1e-6,
+            "Road bank must stay below 7.5 degrees and be symmetric.");
+        float leftShoulder = GameRules.RoadSurfaceHeight(z, -GameRules.RoadHalfWidth, track);
+        float rightShoulder = GameRules.RoadSurfaceHeight(z, GameRules.RoadHalfWidth, track);
+        Check(Math.Abs(leftShoulder - rightShoulder) < 2.3f,
+            "Road bank must not create extreme crossfall.");
+        Check(Math.Abs(GameRules.TerrainHeight(z, GameRules.RoadHalfWidth + GameRules.ShoulderWidth, track)
+            - (height - 0.025f)) < 1e-5,
+            "The terrain must meet the road shoulder without a gap.");
+        Check(Math.Abs(GameRules.RoadSurfaceHeight(z, GameRules.RoadHalfWidth + GameRules.ShoulderWidth, track)
+            - height) < 1e-5, "The road bank must transition smoothly to the shoulder.");
+        for (int side = -1; side <= 1; side += 2)
+            Check(float.IsFinite(GameRules.TerrainHeight(z, side * 180f, track)), "Distant terrain must have finite elevation.");
+        if (track == 0)
+            Check(height > GameRules.CoastalWaterLevel, "The coastal road must remain above the water surface.");
+    }
 }
 Console.WriteLine("All progression, track, and collision checks passed.");

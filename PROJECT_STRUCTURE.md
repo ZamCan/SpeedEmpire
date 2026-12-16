@@ -1,7 +1,7 @@
 # Project structure
 
 - `Assets/Scenes/SpeedEmpire.unity`: bootstrap scene, included in Build Settings.
-- `Assets/SpeedEmpire/GameRules.cs`: offline progression, prices, rewards and road curves.
+- `Assets/SpeedEmpire/GameRules.cs`: offline progression, prices, rewards, road curves, hills, banking and terrain heights.
 - `Assets/SpeedEmpire/ArcadeVehicle.cs`: dynamic car rigidbodies, tire grip, impact damage, wreck recovery and water-stall behavior.
 - `Assets/SpeedEmpire/SpeedEmpireGame.cs`: runtime world generation, solid tarmac/terrain/guardrails, water triggers, AI driving, input, menus, audio and local persistence.
 - `Assets/Resources/Environments`: original generated panorama and asphalt textures, loaded from Resources at runtime.
