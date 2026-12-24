@@ -21,8 +21,11 @@ namespace UnityEngine
         public Vector3 position;
         public Quaternion rotation;
         public Vector3 forward = new Vector3(0, 0, 1);
+        public float wheelRotation;
         public void SetPositionAndRotation(Vector3 p, Quaternion q) { position = p; rotation = q; }
+        public void Rotate(Vector3 axis, float angle, Space space) { wheelRotation += angle; }
     }
+    public enum Space { Self }
 
     public struct Vector2
     {
@@ -61,9 +64,11 @@ namespace UnityEngine
         public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
         public static Vector3 zero => new Vector3(0, 0, 0);
         public static Vector3 up => new Vector3(0, 1, 0);
+        public static Vector3 right => new Vector3(1, 0, 0);
         public static Vector3 forward => new Vector3(0, 0, 1);
         public float magnitude => MathF.Sqrt(x * x + y * y + z * z);
         public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z);
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x, a.y - b.y, a.z - b.z);
         public static Vector3 operator *(Vector3 v, float n) => new Vector3(v.x * n, v.y * n, v.z * n);
         public static Vector3 operator /(Vector3 v, float n) => new Vector3(v.x / n, v.y / n, v.z / n);
         public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
@@ -126,6 +131,7 @@ namespace UnityEngine
 
     public static class Mathf
     {
+        public const float Rad2Deg = 57.29578f;
         public static float Min(float a, float b) => MathF.Min(a, b);
         public static float Max(float a, float b) => MathF.Max(a, b);
         public static int Max(int a, int b) => Math.Max(a, b);

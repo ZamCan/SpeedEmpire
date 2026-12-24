@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -15,6 +16,43 @@ internal static class Program
 
     private static void Main()
     {
+        CarBodyGeometry.Build(out CarBodyGeometry.Point[] bodyVertices, out int[] bodyTriangles);
+        Check(bodyVertices.Length == 24 && bodyTriangles.Length == 132,
+            "The sports car body must have a complete closed shell.");
+        var edges = new Dictionary<(int, int), int>();
+        for (int i = 0; i < bodyTriangles.Length; i += 3)
+        {
+            int a = bodyTriangles[i], b = bodyTriangles[i + 1], c = bodyTriangles[i + 2];
+            Check(a >= 0 && b >= 0 && c >= 0 && a < bodyVertices.Length
+                && b < bodyVertices.Length && c < bodyVertices.Length, "Car mesh indices must be valid.");
+            var u = new Vector3(bodyVertices[b].X - bodyVertices[a].X,
+                bodyVertices[b].Y - bodyVertices[a].Y, bodyVertices[b].Z - bodyVertices[a].Z);
+            var v = new Vector3(bodyVertices[c].X - bodyVertices[a].X,
+                bodyVertices[c].Y - bodyVertices[a].Y, bodyVertices[c].Z - bodyVertices[a].Z);
+            Check(Vector3.Cross(u, v).magnitude > 0.001f, "Car body triangles must not be degenerate.");
+            foreach (var edge in new[] { (a, b), (b, c), (c, a) })
+            {
+                var key = edge.Item1 < edge.Item2 ? edge : (edge.Item2, edge.Item1);
+                int direction = edge.Item1 < edge.Item2 ? 1 : -1;
+                edges.TryGetValue(key, out int sum);
+                edges[key] = sum + direction;
+            }
+        }
+        foreach (int balance in edges.Values)
+            Check(balance == 0, "Car body mesh must be closed with consistent triangle winding.");
+
+        var visuals = new WheelVisuals();
+        var wheels = new[] { new Transform(), new Transform() };
+        visuals.Initialize(wheels, 0.5f);
+        visuals.transform.position = new Vector3(0f, 0f, 1f);
+        Call(visuals, "LateUpdate");
+        Check(Math.Abs(wheels[0].wheelRotation - 2f * Mathf.Rad2Deg) < 0.01f
+            && wheels[0].wheelRotation == wheels[1].wheelRotation,
+            "Wheel rotation must follow distance traveled and wheel radius.");
+        visuals.transform.position = new Vector3(0f, 0f, 50f);
+        Call(visuals, "LateUpdate");
+        Check(Math.Abs(wheels[0].wheelRotation - 2f * Mathf.Rad2Deg) < 0.01f,
+            "A respawn must not spin wheels as if driven.");
         var input = new InputHandler();
         var body = new Rigidbody();
         var car = new CarController();

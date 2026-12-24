@@ -59,6 +59,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
     private readonly RivalDriver[] rivals = new RivalDriver[3];
     private Material groundMaterial;
     private Material parkMaterial;
+    private Mesh carBodyMesh;
     private Light sun;
     private Transform finishGantry;
     private int selectedLevel;
@@ -562,10 +563,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         Material light = MakeEmissive(new Color(0.5f, 0.9f, 1f), 1.6f);
         Material tailLight = MakeEmissive(new Color(0.8f, 0.025f, 0.015f), 0.8f);
         GameObject root = new GameObject(name);
-        CreatePrimitive("Chassis", PrimitiveType.Cube, Vector3.zero,
-            new Vector3(2f, 0.5f, 4.3f), Quaternion.identity, bodyMaterial, root.transform, false);
-        CreatePrimitive("Front hood", PrimitiveType.Cube, new Vector3(0f, 0.38f, 1.1f),
-            new Vector3(1.75f, 0.28f, 1.6f), Quaternion.identity, bodyMaterial, root.transform, false);
+        CreateCarBody(root.transform, bodyMaterial);
         CreatePrimitive("Cockpit", PrimitiveType.Cube, new Vector3(0f, 0.82f, -0.05f),
             new Vector3(1.38f, 0.50f, 1.5f), Quaternion.identity, glass, root.transform, false);
         CreatePrimitive("Windshield", PrimitiveType.Cube, new Vector3(0f, 0.7f, 0.82f),
@@ -576,18 +574,24 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             new Vector3(2.15f, 0.12f, 0.4f), Quaternion.identity, bodyMaterial, root.transform, false);
         CreatePrimitive("Front splitter", PrimitiveType.Cube, new Vector3(0f, -0.02f, 2.05f),
             new Vector3(2.25f, 0.12f, 0.3f), Quaternion.identity, metal, root.transform, false);
+        var wheelPivots = new Transform[4];
+        int wheelIndex = 0;
         for (int side = -1; side <= 1; side += 2)
         {
             for (int axle = -1; axle <= 1; axle += 2)
             {
+                var pivot = new GameObject("Wheel pivot").transform;
+                pivot.SetParent(root.transform, false);
+                pivot.localPosition = new Vector3(side * 1.02f, -0.06f, axle * 1.38f);
+                wheelPivots[wheelIndex++] = pivot;
                 CreatePrimitive("Performance tire", PrimitiveType.Cylinder,
                     new Vector3(side * 1.02f, -0.06f, axle * 1.38f),
                     new Vector3(0.82f, 0.28f, 0.82f), Quaternion.Euler(0f, 0f, 90f),
-                    tire, root.transform, false);
+                    tire, pivot, false);
                 CreatePrimitive("Wheel hub", PrimitiveType.Cylinder,
                     new Vector3(side * 1.18f, -0.06f, axle * 1.38f),
                     new Vector3(0.42f, 0.3f, 0.42f), Quaternion.Euler(0f, 0f, 90f),
-                    metal, root.transform, false);
+                    metal, pivot, false);
             }
             CreatePrimitive("Headlamp", PrimitiveType.Cube, new Vector3(side * 0.64f, 0.17f, 2.04f),
                 new Vector3(0.55f, 0.16f, 0.08f), Quaternion.identity, light, root.transform, false);
@@ -601,7 +605,28 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         collider.center = new Vector3(0f, 0.24f, 0f);
         collider.size = new Vector3(2.1f, 0.85f, 4.5f);
         root.AddComponent<Rigidbody>().useGravity = false;
+        root.AddComponent<WheelVisuals>().Initialize(wheelPivots, 0.41f);
         return root;
+    }
+
+    private void CreateCarBody(Transform parent, Material material)
+    {
+        if (carBodyMesh == null)
+        {
+            CarBodyGeometry.Build(out CarBodyGeometry.Point[] points, out int[] triangles);
+            Vector3[] vertices = new Vector3[points.Length];
+            for (int i = 0; i < points.Length; i++)
+                vertices[i] = new Vector3(points[i].X, points[i].Y, points[i].Z);
+            carBodyMesh = new Mesh { name = "Sports car body" };
+            carBodyMesh.vertices = vertices;
+            carBodyMesh.triangles = triangles;
+            carBodyMesh.RecalculateNormals();
+            carBodyMesh.RecalculateBounds();
+        }
+        var body = new GameObject("Chassis");
+        body.transform.SetParent(parent, false);
+        body.AddComponent<MeshFilter>().sharedMesh = carBodyMesh;
+        body.AddComponent<MeshRenderer>().sharedMaterial = material;
     }
 
     private void CreateInterface()
