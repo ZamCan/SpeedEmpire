@@ -2,58 +2,39 @@ using UnityEngine;
 
 public class InputHandler : MonoBehaviour
 {
-    private float acceleration = 0f;
-    private float steering = 0f;
-    private bool nitroPressed = false;
+    private static float touchAcceleration;
+    private static float touchSteering;
+    private static bool touchNitro;
+    private float acceleration;
+    private float steering;
+    private bool nitroPressed;
 
     private void Update()
     {
-        // Mobile input (touch)
-        if (Input.touchCount > 0)
-        {
-            HandleTouchInput();
-        }
-        // Keyboard input (for testing)
-        else
-        {
-            HandleKeyboardInput();
-        }
+        HandleKeyboardInput();
+        if (Mathf.Abs(touchAcceleration) > 0.01f)
+            acceleration = touchAcceleration;
+        steering = Mathf.Abs(touchSteering) > Mathf.Abs(steering) ? touchSteering : steering;
+        nitroPressed |= touchNitro;
     }
 
     private void HandleKeyboardInput()
     {
-        acceleration = Input.GetAxis("Vertical");
-        steering = Input.GetAxis("Horizontal");
+        acceleration = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f)
+            - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
+        steering = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f)
+            - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
         nitroPressed = Input.GetKey(KeyCode.Space);
     }
 
-    private void HandleTouchInput()
+    public static void SetTouchInput(float throttle, float steer, bool nitro)
     {
-        Touch touch = Input.GetTouch(0);
-        float screenWidth = Screen.width;
-        float screenHeight = Screen.height;
-
-        // Left side = steering, Right side = acceleration
-        if (touch.position.x < screenWidth / 2)
-        {
-            // Steering (left half)
-            steering = (touch.position.x - (screenWidth / 4)) / (screenWidth / 4);
-            steering = Mathf.Clamp(steering, -1f, 1f);
-        }
-        else
-        {
-            // Acceleration (right half)
-            acceleration = (touch.position.y - (screenHeight / 2)) / (screenHeight / 2);
-            acceleration = Mathf.Clamp(acceleration, -1f, 1f);
-        }
-
-        // Nitro button (double tap or specific area)
-        if (touch.phase == TouchPhase.Began && touch.position.y > screenHeight * 0.8f)
-        {
-            nitroPressed = true;
-        }
+        touchAcceleration = Mathf.Clamp(throttle, -1f, 1f);
+        touchSteering = Mathf.Clamp(steer, -1f, 1f);
+        touchNitro = nitro;
     }
 
+    public static void ClearTouchInput() => SetTouchInput(0f, 0f, false);
     public float GetAcceleration() => acceleration;
     public float GetSteering() => steering;
     public bool GetNitroInput() => nitroPressed;

@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using System.Collections.Generic;
 
 public class GarageUI : MonoBehaviour
@@ -13,9 +12,9 @@ public class GarageUI : MonoBehaviour
 
     [Header("Car Display")]
     [SerializeField] private Image carPreviewImage;
-    [SerializeField] private TextMeshProUGUI carNameDisplay;
-    [SerializeField] private TextMeshProUGUI carTierDisplay;
-    [SerializeField] private TextMeshProUGUI carDescriptionDisplay;
+    [SerializeField] private Text carNameDisplay;
+    [SerializeField] private Text carTierDisplay;
+    [SerializeField] private Text carDescriptionDisplay;
 
     [Header("Stats Display")]
     [SerializeField] private Image speedStatBar;
@@ -28,7 +27,7 @@ public class GarageUI : MonoBehaviour
     [SerializeField] private Button upgradeAccelButton;
     [SerializeField] private Button upgradeHandlingButton;
     [SerializeField] private Button selectCarButton;
-    [SerializeField] private TextMeshProUGUI upgradeCostDisplay;
+    [SerializeField] private Text upgradeCostDisplay;
 
     [Header("Color Scheme")]
     private Color rarityCommon = new Color(0.6f, 0.6f, 0.65f, 1.0f); // Silver
@@ -101,7 +100,7 @@ public class GarageUI : MonoBehaviour
         // Update button state
         bool isOwned = playerManager.IsCarUnlocked(car.carId);
         selectCarButton.interactable = isOwned;
-        selectCarButton.GetComponentInChildren<TextMeshProUGUI>().text = isOwned ? "SELECT" : $"UNLOCK - {car.price}";
+        selectCarButton.GetComponentInChildren<Text>().text = isOwned ? "SELECT" : $"UNLOCK - {car.price}";
     }
 
     private void UpdateStatBar(Image statBar, float fillAmount)

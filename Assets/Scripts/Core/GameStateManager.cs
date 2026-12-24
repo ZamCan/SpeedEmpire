@@ -19,8 +19,6 @@ public class GameStateManager : MonoBehaviour
 
     public event Action<GameState> OnStateChanged;
 
-    private bool isPaused = false;
-
     public void Initialize()
     {
         Debug.Log("[GameStateManager] Initialized");
@@ -49,17 +47,17 @@ public class GameStateManager : MonoBehaviour
 
     public void PauseGame()
     {
-        isPaused = true;
+        if (currentState == GameState.Paused) return;
         ChangeState(GameState.Paused);
         Debug.Log("[GameStateManager] Game paused");
     }
 
     public void ResumeGame()
     {
-        isPaused = false;
+        if (currentState != GameState.Paused) return;
         ChangeState(previousState);
         Debug.Log("[GameStateManager] Game resumed");
     }
 
-    public bool IsPaused() => isPaused;
+    public bool IsPaused() => currentState == GameState.Paused;
 }

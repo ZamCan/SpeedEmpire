@@ -1,2 +1,50 @@
 # SpeedEmpire
-Professional 3D racing idle tycoon game with competitive gameplay, stunning graphics, and AdMob monetization
+
+SpeedEmpire is a Unity 3D arcade racing prototype. Its included scene builds
+three distinct closed circuits: Neon Harbor, Sunset Ridge and Pine Valley.
+Traffic includes cars, motorcycles on the latter two circuits, and
+oncoming vehicles on Pine Valley. Movable roadwork barrels add obstacles.
+Cars, scenery, roads and menus are made from procedural meshes and Unity
+primitives at runtime.
+
+## Run
+
+1. Open this folder with Unity **2022.3 LTS** or newer.
+2. Open `Assets/Scenes/SpeedEmpire.unity` and press **Play**.
+3. Choose a circuit using the arrows, then select **Start Race**. Drive with
+   **WASD** or the arrow keys; hold **Space** to use nitro. Press **R** or
+   **Reset** to recover to the starting grid. On a touch device, hold the
+   on-screen steering, throttle, brake and nitro buttons.
+4. Complete three laps in order through all three checkpoints and the finish
+   gantry. Race winnings and the unlocked car collection save locally.
+
+   Offline earnings are 100 coins per minute, capped at eight hours per absence.
+   They are claimed once when the game starts or resumes, using the device's UTC
+   clock. Existing profiles with legacy local timestamps start a fresh interval;
+   offline earnings are local and cannot be trusted for competitive rankings.
+   While running, the game checkpoints the timestamp once a minute to limit
+   overcounting after an unexpected shutdown.
+   The race HUD shows the next checkpoint, time remaining, and nitro charge.
+
+The scene is selected as the build's starting scene in
+`ProjectSettings/EditorBuildSettings.asset`. The UGUI dependency is declared
+in `Packages/manifest.json`.
+
+This repository contains procedural prototype visuals, not licensed production
+vehicle models, soundtracks, or a configured online leaderboard. Firebase cloud
+sync and ad delivery are deliberately disabled until production credentials,
+SDK packages, and platform-specific ad units are supplied; progression remains
+available offline.
+The Unity build, device performance, accessibility, platform compliance and
+store-release requirements still need validation before launch.
+
+With the .NET 8 SDK, `dotnet run --project Tests/CircuitLayoutChecks` checks
+circuit geometry and `dotnet run --project Tests/GameplayChecks` checks driving,
+touch input, offline earnings, profile recovery, garage transactions, HUD safe
+areas, and race flow against lightweight Unity stubs. These do not replace
+Unity or device tests.
+
+The game pauses when it loses focus or is backgrounded; use **Resume Race** to
+continue. If a local player profile is unreadable, its original contents are
+retained under the `PlayerDataCorruptJSON` PlayerPrefs key before a new profile
+is created.

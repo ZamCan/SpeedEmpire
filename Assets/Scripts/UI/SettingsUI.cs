@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 
 public class SettingsUI : MonoBehaviour
 {
@@ -21,7 +20,7 @@ public class SettingsUI : MonoBehaviour
     [Header("Game Settings")]
     [SerializeField] private Toggle vibrationToggle;
     [SerializeField] private Dropdown difficultyDropdown;
-    [SerializeField] private TextMeshProUGUI versionDisplay;
+    [SerializeField] private Text versionDisplay;
 
     [Header("Buttons")]
     [SerializeField] private Button resetDataButton;

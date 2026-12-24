@@ -4,9 +4,9 @@ public class CameraController : MonoBehaviour
 {
     [Header("Camera Settings")]
     [SerializeField] private Transform targetCar;
-    [SerializeField] private Vector3 cameraOffset = new Vector3(0, 2, -5);
-    [SerializeField] private float followSmoothness = 0.1f;
-    [SerializeField] private float rotationSmoothness = 0.05f;
+    [SerializeField] private Vector3 cameraOffset = new Vector3(0, 5, -9);
+    [SerializeField] private float followSmoothness = 8f;
+    [SerializeField] private float rotationSmoothness = 10f;
 
     [Header("Dynamic Adjustment")]
     [SerializeField] private bool enableDynamicFOV = true;
@@ -15,13 +15,15 @@ public class CameraController : MonoBehaviour
 
     private Camera mainCamera;
     private Vector3 targetPosition;
-    private float baseSpeed = 0f;
+    private CarController carController;
 
     private void Start()
     {
         mainCamera = GetComponent<Camera>();
         if (mainCamera == null)
             mainCamera = Camera.main;
+        if (targetCar != null)
+            carController = targetCar.GetComponent<CarController>();
     }
 
     private void LateUpdate()
@@ -36,28 +38,36 @@ public class CameraController : MonoBehaviour
     private void UpdateCameraPosition()
     {
         targetPosition = targetCar.position + targetCar.TransformDirection(cameraOffset);
-        transform.position = Vector3.Lerp(transform.position, targetPosition, followSmoothness);
+        float blend = 1f - Mathf.Exp(-followSmoothness * Time.deltaTime);
+        transform.position = Vector3.Lerp(transform.position, targetPosition, blend);
     }
 
     private void UpdateCameraRotation()
     {
         Vector3 directionToTarget = targetCar.position - transform.position;
         Quaternion targetRotation = Quaternion.LookRotation(directionToTarget);
-        transform.rotation = Quaternion.Lerp(transform.rotation, targetRotation, rotationSmoothness);
+        float blend = 1f - Mathf.Exp(-rotationSmoothness * Time.deltaTime);
+        transform.rotation = Quaternion.Lerp(transform.rotation, targetRotation, blend);
     }
 
     private void UpdateDynamicFOV()
     {
-        if (!enableDynamicFOV || targetCar.GetComponent<CarController>() == null) return;
+        if (!enableDynamicFOV || mainCamera == null || carController == null) return;
 
-        CarController carController = targetCar.GetComponent<CarController>();
         float speedRatio = carController.GetCurrentSpeed() / carController.GetMaxSpeed();
         float newFOV = Mathf.Lerp(minFOV, maxFOV, speedRatio);
-        mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, newFOV, Time.deltaTime * 2f);
+        float blend = 1f - Mathf.Exp(-2f * Time.deltaTime);
+        mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, newFOV, blend);
     }
 
     public void SetTargetCar(Transform car)
     {
         targetCar = car;
+        carController = car != null ? car.GetComponent<CarController>() : null;
+        if (targetCar != null)
+        {
+            transform.position = targetCar.position + targetCar.TransformDirection(cameraOffset);
+            transform.LookAt(targetCar.position);
+        }
     }
 }

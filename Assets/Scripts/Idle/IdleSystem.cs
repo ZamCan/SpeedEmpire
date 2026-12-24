@@ -1,51 +1,81 @@
+using System;
 using UnityEngine;
-using System.Collections.Generic;
-using System.Linq;
 
 public class IdleSystem : MonoBehaviour
 {
-    [SerializeField] private float offlineEarningRate = 100f; // coins per minute offline
-    [SerializeField] private float maxOfflineEarningDuration = 480f; // 8 hours
+    private const float ForegroundCheckpointSeconds = 60f;
+    [SerializeField] private int offlineEarningRate = 100;
+    [SerializeField] private int maxOfflineEarningDuration = 480;
 
     private PlayerManager playerManager;
-    private float lastActiveTime;
-    private bool calculatePending = false;
+    private bool suspended;
+    private float foregroundElapsed;
+
+    public int LastEarnings { get; private set; }
+
+    public void Initialize(PlayerManager player)
+    {
+        if (playerManager != null) return;
+        if (player == null || !player.IsInitialized())
+        {
+            Debug.LogError("[IdleSystem] Cannot initialize without an initialized player profile.");
+            return;
+        }
+
+        playerManager = player;
+        ClaimEarnings();
+    }
 
     private void Start()
     {
-        playerManager = GameManager.Instance.GetPlayerManager();
-        lastActiveTime = Time.time;
+        if (playerManager != null) return;
+        if (GameManager.Instance == null)
+        {
+            Debug.LogError("[IdleSystem] GameManager is missing.");
+            enabled = false;
+            return;
+        }
+        GameManager.Instance.InitializeGame();
+        Initialize(GameManager.Instance.GetPlayerManager());
     }
 
-    private void OnApplicationPause(bool pauseStatus)
+    private void Update()
     {
-        if (pauseStatus)
+        if (playerManager == null || suspended) return;
+        foregroundElapsed += Time.unscaledDeltaTime;
+        if (foregroundElapsed < ForegroundCheckpointSeconds) return;
+        playerManager.MarkOfflineStart(DateTime.UtcNow.Ticks);
+        foregroundElapsed = 0f;
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (playerManager == null) return;
+        if (paused && !suspended)
         {
-            // App is paused - save current time
-            PlayerPrefs.SetFloat("LastActiveTime", System.DateTime.Now.Ticks);
-            Debug.Log("[IdleSystem] App paused, time saved");
+            playerManager.MarkOfflineStart(DateTime.UtcNow.Ticks);
+            suspended = true;
+            foregroundElapsed = 0f;
         }
-        else
+        else if (!paused && suspended)
         {
-            // App is resumed - calculate offline earnings
-            CalculateOfflineEarnings();
+            ClaimEarnings();
+            suspended = false;
+            foregroundElapsed = 0f;
         }
     }
 
-    private void CalculateOfflineEarnings()
+    private void OnApplicationQuit()
     {
-        if (!PlayerPrefs.HasKey("LastActiveTime")) return;
+        if (playerManager != null && !suspended)
+            playerManager.MarkOfflineStart(DateTime.UtcNow.Ticks);
+    }
 
-        long lastActiveTicks = long.Parse(PlayerPrefs.GetString("LastActiveTime", "0"));
-        System.DateTime lastActiveDateTime = new System.DateTime(lastActiveTicks);
-        System.TimeSpan offlineTime = System.DateTime.Now - lastActiveDateTime;
-
-        float offlineMinutes = (float)offlineTime.TotalMinutes;
-        offlineMinutes = Mathf.Min(offlineMinutes, maxOfflineEarningDuration);
-
-        int earningsAmount = (int)(offlineMinutes * offlineEarningRate);
-        playerManager.AddCurrency(earningsAmount);
-
-        Debug.Log($"[IdleSystem] Offline for {offlineMinutes}m, earned {earningsAmount} coins");
+    private void ClaimEarnings()
+    {
+        LastEarnings = playerManager.ClaimOfflineEarnings(DateTime.UtcNow.Ticks,
+            offlineEarningRate, maxOfflineEarningDuration);
+        if (LastEarnings > 0)
+            Debug.Log($"[IdleSystem] Earned {LastEarnings} coins while away.");
     }
 }

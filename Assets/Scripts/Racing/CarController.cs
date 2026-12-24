@@ -1,54 +1,43 @@
 using UnityEngine;
-using System.Collections.Generic;
-
 public class CarController : MonoBehaviour
 {
     [Header("Movement")]
-    [SerializeField] private float maxSpeed = 200f;
-    [SerializeField] private float acceleration = 50f;
-    [SerializeField] private float deceleration = 30f;
-    [SerializeField] private float turnSpeed = 5f;
-    [SerializeField] private float driftFactor = 1.5f;
+    [SerializeField] private float maxSpeed = 190f;
+    [SerializeField] private float acceleration = 95f;
+    [SerializeField] private float deceleration = 150f;
+    [SerializeField] private float turnSpeed = 105f;
 
     [Header("Nitro Boost")]
-    [SerializeField] private float nitroMaxDuration = 5f;
-    [SerializeField] private float nitroCooldown = 10f;
-    [SerializeField] private float nitroSpeedMultiplier = 1.5f;
+    [SerializeField] private float nitroMaxDuration = 3.5f;
+    [SerializeField] private float nitroCooldown = 8f;
+    [SerializeField] private float nitroSpeedMultiplier = 1.35f;
     [SerializeField] private ParticleSystem nitroEffect;
 
     [Header("Physics")]
     [SerializeField] private Rigidbody rb;
-    [SerializeField] private float dragOnGround = 2f;
-    [SerializeField] private float angularDrag = 5f;
-
-    [Header("Wheels")]
-    [SerializeField] private WheelCollider[] wheels = new WheelCollider[4];
-    [SerializeField] private Transform[] wheelMeshes = new Transform[4];
+    [SerializeField] private float dragOnGround = 0.15f;
 
     private float currentSpeed = 0f;
-    private float currentNitro = 0f;
+    private float currentNitro = 1f;
     private float nitroTimer = 0f;
     private bool nitroActive = false;
     private bool nitroAvailable = true;
 
     private InputHandler inputHandler;
-    private CarData carData;
     private bool isOnTrack = true;
-
-    private void Awake()
-    {
-        if (rb == null)
-            rb = GetComponent<Rigidbody>();
-
-        inputHandler = GetComponent<InputHandler>();
-    }
 
     private void Start()
     {
-        // Initialize car physics
+        if (rb == null) rb = GetComponent<Rigidbody>();
+        inputHandler = GetComponent<InputHandler>();
         rb.drag = dragOnGround;
-        rb.angularDrag = angularDrag;
+        rb.angularDrag = 5f;
         rb.isKinematic = false;
+        rb.useGravity = false;
+        rb.constraints = RigidbodyConstraints.FreezePositionY
+            | RigidbodyConstraints.FreezeRotationX
+            | RigidbodyConstraints.FreezeRotationZ;
+        currentNitro = 1f;
     }
 
     private void FixedUpdate()
@@ -58,7 +47,6 @@ public class CarController : MonoBehaviour
         HandleInput();
         UpdateSpeed();
         UpdateNitro();
-        UpdateWheels();
         ApplyForces();
     }
 
@@ -71,9 +59,13 @@ public class CarController : MonoBehaviour
         bool inputNitro = inputHandler.GetNitroInput();
 
         // Handle acceleration/deceleration
+        if (inputNitro && !nitroActive && nitroAvailable && currentNitro > 0)
+            ActivateNitro();
+
         if (inputAccel > 0)
         {
-            currentSpeed = Mathf.Min(currentSpeed + (acceleration * inputAccel * Time.fixedDeltaTime), maxSpeed);
+            float limit = maxSpeed * (nitroActive ? nitroSpeedMultiplier : 1f);
+            currentSpeed = Mathf.Min(currentSpeed + (acceleration * inputAccel * Time.fixedDeltaTime), limit);
         }
         else if (inputAccel < 0)
         {
@@ -81,20 +73,15 @@ public class CarController : MonoBehaviour
         }
         else
         {
-            currentSpeed = Mathf.Lerp(currentSpeed, 0, Time.fixedDeltaTime * deceleration * 0.5f);
+            currentSpeed = Mathf.MoveTowards(currentSpeed, 0f, deceleration * 0.22f * Time.fixedDeltaTime);
         }
 
-        // Handle steering
-        if (inputSteer != 0)
+        if (Mathf.Abs(inputSteer) > 0.01f && currentSpeed > 1f)
         {
-            float steerAngle = inputSteer * turnSpeed * currentSpeed / maxSpeed;
-            transform.Rotate(0, steerAngle * Time.fixedDeltaTime, 0);
-        }
-
-        // Handle nitro
-        if (inputNitro && nitroAvailable && currentNitro > 0)
-        {
-            ActivateNitro();
+            float speedFactor = Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(currentSpeed / 90f));
+            Quaternion turn = Quaternion.Euler(0f, inputSteer * turnSpeed * speedFactor
+                * Time.fixedDeltaTime, 0f);
+            rb.MoveRotation(rb.rotation * turn);
         }
     }
 
@@ -110,11 +97,13 @@ public class CarController : MonoBehaviour
         if (nitroActive)
         {
             nitroTimer -= Time.fixedDeltaTime;
+            currentNitro = Mathf.Clamp01(nitroTimer / nitroMaxDuration);
             if (nitroTimer <= 0)
             {
                 nitroActive = false;
                 nitroAvailable = false;
-                nitroEffect.Stop();
+                currentNitro = 0f;
+                if (nitroEffect != null) nitroEffect.Stop();
             }
         }
         else if (!nitroAvailable)
@@ -128,33 +117,19 @@ public class CarController : MonoBehaviour
         }
     }
 
-    private void UpdateWheels()
-    {
-        float wheelRotationSpeed = currentSpeed / (2 * Mathf.PI * 0.5f); // Assume wheel radius of 0.5
-
-        for (int i = 0; i < wheels.Length; i++)
-        {
-            // Rotate wheel meshes
-            if (wheelMeshes[i] != null)
-            {
-                wheelMeshes[i].Rotate(wheelRotationSpeed * Time.fixedDeltaTime, 0, 0);
-            }
-        }
-    }
-
     private void ApplyForces()
     {
-        Vector3 moveDirection = transform.forward * currentSpeed;
+        Vector3 moveDirection = transform.forward * (currentSpeed / 3.6f);
         rb.velocity = new Vector3(moveDirection.x, rb.velocity.y, moveDirection.z);
     }
 
     public void ActivateNitro()
     {
-        if (!nitroAvailable || currentNitro <= 0) return;
+        if (nitroActive || !nitroAvailable || currentNitro <= 0) return;
 
         nitroActive = true;
         nitroTimer = nitroMaxDuration;
-        nitroEffect.Play();
+        if (nitroEffect != null) nitroEffect.Play();
         Debug.Log("[CarController] Nitro activated!");
     }
 
@@ -165,20 +140,33 @@ public class CarController : MonoBehaviour
 
     public void SetCarData(CarData data)
     {
-        carData = data;
-        maxSpeed += carData.speed;
-        acceleration += carData.acceleration;
-        turnSpeed += carData.handling;
+        if (data == null) return;
+        maxSpeed = Mathf.Max(80f, data.speed);
+        acceleration = Mathf.Max(35f, data.acceleration);
+        turnSpeed = Mathf.Max(50f, data.handling);
     }
 
     public void ResetCar(Vector3 startPosition)
     {
         currentSpeed = 0f;
-        currentNitro = 0f;
+        currentNitro = 1f;
         nitroActive = false;
+        nitroAvailable = true;
+        nitroTimer = 0f;
+        if (nitroEffect != null) nitroEffect.Stop();
         transform.position = startPosition;
-        rb.velocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
+        if (rb != null)
+        {
+            rb.velocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        float impact = collision.relativeVelocity.magnitude;
+        if (impact > 2f)
+            currentSpeed *= Mathf.Lerp(0.8f, 0.3f, Mathf.InverseLerp(2f, 30f, impact));
     }
 }
 

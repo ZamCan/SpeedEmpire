@@ -1,7 +1,4 @@
 using UnityEngine;
-using Firebase;
-using Firebase.Database;
-using System.Collections.Generic;
 
 public class GameManager : MonoBehaviour
 {
@@ -12,7 +9,6 @@ public class GameManager : MonoBehaviour
     [SerializeField] private AdManager adManager;
     [SerializeField] private AudioManager audioManager;
 
-    private DatabaseReference dbReference;
     private bool isInitialized = false;
 
     private void Awake()
@@ -29,18 +25,25 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
-        InitializeGame();
+        if (!isInitialized) InitializeGame();
     }
 
-    private void InitializeGame()
+    public void InitializeGame()
     {
+        if (isInitialized) return;
         Debug.Log("[GameManager] Initializing SpeedEmpire...");
 
-        // Initialize Firebase
-        InitializeFirebase();
+        if (playerManager == null) playerManager = GetComponent<PlayerManager>();
+        if (playerManager == null) playerManager = gameObject.AddComponent<PlayerManager>();
+        if (gameStateManager == null) gameStateManager = GetComponent<GameStateManager>();
+        if (gameStateManager == null) gameStateManager = gameObject.AddComponent<GameStateManager>();
+        if (adManager == null) adManager = GetComponent<AdManager>();
+        if (adManager == null) adManager = gameObject.AddComponent<AdManager>();
+        if (audioManager == null) audioManager = GetComponent<AudioManager>();
+        if (audioManager == null) audioManager = gameObject.AddComponent<AudioManager>();
 
         // Initialize Player Data
-        playerManager.Initialize();
+        if (!playerManager.IsInitialized()) playerManager.Initialize();
 
         // Initialize Game State
         gameStateManager.Initialize();
@@ -55,26 +58,10 @@ public class GameManager : MonoBehaviour
         Debug.Log("[GameManager] Game initialized successfully!");
     }
 
-    private void InitializeFirebase()
-    {
-        FirebaseApp.CheckAndFixDependenciesAsync().ContinueWith(task => {
-            if (task.Result == DependencyStatus.Available)
-            {
-                dbReference = FirebaseDatabase.DefaultInstance.RootReference;
-                Debug.Log("[Firebase] Connected successfully!");
-            }
-            else
-            {
-                Debug.LogError("[Firebase] Could not resolve all Firebase dependencies: " + task.Result);
-            }
-        });
-    }
-
     public bool IsInitialized() => isInitialized;
 
     public PlayerManager GetPlayerManager() => playerManager;
     public GameStateManager GetGameStateManager() => gameStateManager;
     public AdManager GetAdManager() => adManager;
     public AudioManager GetAudioManager() => audioManager;
-    public DatabaseReference GetDatabaseReference() => dbReference;
 }

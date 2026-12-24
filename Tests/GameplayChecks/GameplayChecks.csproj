@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Core/GameStateManager.cs" Link="GameStateManager.cs" />
+    <Compile Include="../../Assets/Scripts/Core/PlayerManager.cs" Link="PlayerManager.cs" />
+    <Compile Include="../../Assets/Scripts/Idle/IdleSystem.cs" Link="IdleSystem.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/CarController.cs" Link="CarController.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/CircuitLayout.cs" Link="CircuitLayout.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/InputHandler.cs" Link="InputHandler.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/RaceManager.cs" Link="RaceManager.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/RuntimeRaceGate.cs" Link="RuntimeRaceGate.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/TrackManager.cs" Link="TrackManager.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/TrafficDriver.cs" Link="TrafficDriver.cs" />
+    <Compile Include="../../Assets/Scripts/UI/HoldDriveButton.cs" Link="HoldDriveButton.cs" />
+    <Compile Include="../../Assets/Scripts/UI/ScreenSafeArea.cs" Link="ScreenSafeArea.cs" />
+  </ItemGroup>
+</Project>

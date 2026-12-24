@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -19,8 +18,8 @@ public class LeaderboardUI : MonoBehaviour
     [SerializeField] private Button monthlyButton;
 
     [Header("Player Position")]
-    [SerializeField] private TextMeshProUGUI playerRankDisplay;
-    [SerializeField] private TextMeshProUGUI playerScoreDisplay;
+    [SerializeField] private Text playerRankDisplay;
+    [SerializeField] private Text playerScoreDisplay;
 
     [Header("Color Scheme")]
     private Color rankGold = new Color(1.0f, 0.85f, 0.0f, 1.0f);
@@ -95,9 +94,9 @@ public class LeaderboardUI : MonoBehaviour
     private void DisplayLeaderboardItem(RectTransform itemRect, LeaderboardEntry entry)
     {
         // Get components
-        TextMeshProUGUI rankText = itemRect.Find("RankText").GetComponent<TextMeshProUGUI>();
-        TextMeshProUGUI playerNameText = itemRect.Find("PlayerName").GetComponent<TextMeshProUGUI>();
-        TextMeshProUGUI scoreText = itemRect.Find("Score").GetComponent<TextMeshProUGUI>();
+        Text rankText = itemRect.Find("RankText").GetComponent<Text>();
+        Text playerNameText = itemRect.Find("PlayerName").GetComponent<Text>();
+        Text scoreText = itemRect.Find("Score").GetComponent<Text>();
         Image rankIcon = itemRect.Find("RankIcon").GetComponent<Image>();
 
         // Set data

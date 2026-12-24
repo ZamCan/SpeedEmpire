@@ -1,0 +1,1031 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+public class SpeedEmpireBootstrap : MonoBehaviour
+{
+    private static readonly Color Night = new Color(0.018f, 0.035f, 0.075f);
+    private static readonly Color Cyan = new Color(0.10f, 0.91f, 1f);
+    private static readonly string[] CarNames =
+    {
+        "THUNDER", "NIGHTFALL", "VORTEX", "AFTERBURN", "PHANTOM"
+    };
+    private static readonly string[] LevelNames =
+    {
+        "NEON HARBOR  /  CITY CIRCUIT",
+        "SUNSET RIDGE  /  DESERT RUN",
+        "PINE VALLEY  /  TWO-WAY TRAFFIC"
+    };
+
+    private readonly Color[] carColors =
+    {
+        new Color(0.04f, 0.78f, 0.98f), new Color(0.78f, 0.12f, 0.28f),
+        new Color(0.58f, 0.28f, 0.96f), new Color(1f, 0.42f, 0.08f),
+        new Color(0.22f, 0.88f, 0.52f)
+    };
+
+    private PlayerManager player;
+    private IdleSystem idleSystem;
+    private GameStateManager gameState;
+    private TrackManager track;
+    private RaceManager race;
+    private CarController playerCar;
+    private GameObject carBody;
+    private GameObject nitroFlame;
+    private GameObject menuPanel;
+    private GameObject garagePanel;
+    private GameObject resultPanel;
+    private Text speedText;
+    private Text raceText;
+    private Text nitroText;
+    private Text offlineText;
+    private Text moneyText;
+    private Text garageTitle;
+    private Text garageStats;
+    private Button garageAction;
+    private Text levelText;
+    private Text resultHeading;
+    private Text resultDetails;
+    private Text startLabel;
+    private Text menuHint;
+    private Button previousLevelButton;
+    private Button nextLevelButton;
+    private Button garageButton;
+    private GameObject[] scenery = new GameObject[3];
+    private GameObject[] traffic = new GameObject[3];
+    private readonly GameObject[] roads = new GameObject[3];
+    private readonly Transform[] gates = new Transform[4];
+    private readonly RivalDriver[] rivals = new RivalDriver[3];
+    private Material groundMaterial;
+    private Material parkMaterial;
+    private Light sun;
+    private int selectedLevel;
+    private int garageSelection;
+    private bool resultShown;
+
+    private void Start()
+    {
+        Application.targetFrameRate = 60;
+        Screen.orientation = ScreenOrientation.LandscapeLeft;
+        CreateSystems();
+        CreateEnvironment();
+        CreateRaceCars();
+        CreateInterface();
+        SelectLevel(0);
+        gameState.ChangeState(GameStateManager.GameState.MainMenu);
+        Time.timeScale = 0f;
+    }
+
+    private void Update()
+    {
+        if (speedText == null || raceText == null || playerCar == null) return;
+
+        speedText.text = Mathf.RoundToInt(playerCar.GetCurrentSpeed()).ToString("000");
+        nitroFlame.SetActive(playerCar.IsNitroActive() && !race.IsRaceFinished());
+        int nextCheckpoint = race.GetNextCheckpoint();
+        raceText.text = "LAP " + Mathf.Min(race.GetCurrentLap() + 1, 3) + " / 3"
+            + "\n" + (nextCheckpoint < 3 ? "CHECKPOINT " + (nextCheckpoint + 1) + " / 3" : "FINISH LINE")
+            + "\nTIME LEFT  " + FormatTime(race.GetRemainingTime());
+        nitroText.text = "NITRO " + Mathf.RoundToInt(playerCar.GetNitroAmount() * 100f) + "%";
+        moneyText.text = "¢ " + player.GetPlayerData().coins.ToString("N0");
+        offlineText.text = idleSystem.LastEarnings > 0
+            ? "WHILE YOU WERE AWAY  + ¢ " + idleSystem.LastEarnings.ToString("N0") : "";
+
+        if (race.IsRaceFinished() && !resultShown)
+        {
+            resultShown = true;
+            HoldDriveButton.ResetAll();
+            resultHeading.text = race.WasWon() ? "RACE COMPLETE" : "TIME EXPIRED";
+            resultDetails.text = race.WasWon()
+                ? "TIME  " + FormatTime(race.GetRaceTimer()) + "     REWARD  ¢ " + race.GetLastReward().ToString("N0")
+                : "Complete all three laps before the timer runs out.";
+            resultPanel.SetActive(true);
+            Time.timeScale = 0f;
+        }
+        if (race.IsRaceActive() && Time.timeScale > 0f && Input.GetKeyDown(KeyCode.R))
+            race.ResetPlayerToTrack();
+    }
+
+    private void CreateSystems()
+    {
+        var services = new GameObject("SpeedEmpire Services");
+        player = services.AddComponent<PlayerManager>();
+        gameState = services.AddComponent<GameStateManager>();
+        services.AddComponent<AudioManager>();
+        services.AddComponent<AdManager>();
+        services.AddComponent<GameManager>().InitializeGame();
+        idleSystem = services.AddComponent<IdleSystem>();
+        idleSystem.Initialize(player);
+    }
+
+    private void CreateEnvironment()
+    {
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.36f, 0.42f, 0.58f);
+        RenderSettings.fog = true;
+        RenderSettings.fogColor = new Color(0.12f, 0.18f, 0.29f);
+        RenderSettings.fogMode = FogMode.Exponential;
+        RenderSettings.fogDensity = 0.0025f;
+
+        sun = new GameObject("Sunset key light").AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.77f, 0.57f);
+        sun.intensity = 1.35f;
+        sun.transform.rotation = Quaternion.Euler(38f, -32f, 0f);
+
+        Material asphalt = MakeMaterial(new Color(0.075f, 0.09f, 0.12f));
+        Material darkGround = MakeMaterial(new Color(0.055f, 0.095f, 0.12f));
+        Material grass = MakeMaterial(new Color(0.055f, 0.21f, 0.17f));
+        groundMaterial = darkGround;
+        parkMaterial = grass;
+        Material white = MakeMaterial(new Color(0.76f, 0.85f, 0.91f));
+        Material red = MakeEmissive(new Color(0.95f, 0.12f, 0.16f), 0.22f);
+        Material lane = MakeEmissive(new Color(0.72f, 0.82f, 0.87f), 0.2f);
+        Material cyanGlow = MakeEmissive(Cyan, 1.4f);
+        Material warmGlow = MakeEmissive(new Color(1f, 0.54f, 0.18f), 1.2f);
+
+        CreatePrimitive("City ground", PrimitiveType.Cube, new Vector3(0f, -1.4f, 0f),
+            new Vector3(520f, 2f, 520f), Quaternion.identity, darkGround, null);
+        CreatePrimitive("Infield park", PrimitiveType.Cylinder, new Vector3(0f, -0.55f, 0f),
+            new Vector3(88f, 0.5f, 55f), Quaternion.identity, grass, null);
+
+        track = new GameObject("Track Manager").AddComponent<TrackManager>();
+        Transform start = new GameObject("Grid position").transform;
+        Transform finish = new GameObject("Finish line marker").transform;
+        track.Configure(LevelNames[0], Vector3.zero, start, finish);
+        for (int i = 0; i < roads.Length; i++)
+        {
+            track.SelectLayout(i, LevelNames[i]);
+            roads[i] = CreateRoad(asphalt, red, white, lane);
+        }
+        track.SelectLayout(0, LevelNames[0]);
+        for (int i = 0; i < scenery.Length; i++)
+            scenery[i] = new GameObject(LevelNames[i] + " scenery");
+        CreateStadiumDetails(cyanGlow, warmGlow, white, scenery[0].transform);
+        CreateCity(cyanGlow, warmGlow, scenery[0].transform);
+        CreateTrees(MakeMaterial(new Color(0.06f, 0.30f, 0.21f)),
+            MakeMaterial(new Color(0.18f, 0.12f, 0.08f)), scenery[0].transform);
+        CreateRuralScenery(scenery[1].transform, true);
+        CreateRuralScenery(scenery[2].transform, false);
+        CreateFinishGate(cyanGlow, white);
+        CreateCamera();
+    }
+
+    private GameObject CreateRoad(Material asphalt, Material red, Material white, Material lane)
+    {
+        var root = new GameObject(track.GetTrackName() + " road");
+        Mesh roadMesh = BuildRoadMesh(256, 6f);
+        var road = new GameObject("Asphalt surface");
+        road.transform.SetParent(root.transform, false);
+        road.transform.position = new Vector3(0f, 0.03f, 0f);
+        road.AddComponent<MeshFilter>().sharedMesh = roadMesh;
+        road.AddComponent<MeshRenderer>().sharedMaterial = asphalt;
+        road.AddComponent<MeshCollider>().sharedMesh = roadMesh;
+        const int markers = 64;
+        float curbLength = track.GetCircuitLength() / markers + 0.1f;
+        for (int i = 0; i < markers; i++)
+        {
+            float progress = (i + 0.5f) / markers;
+            Vector3 tangent = track.GetForwardAt(progress);
+            Vector3 right = Vector3.Cross(Vector3.up, tangent);
+            Vector3 center = track.GetWorldPointAt(progress, 0.18f);
+            Quaternion rotation = Quaternion.LookRotation(tangent);
+            CreatePrimitive("Outer rumble strip", PrimitiveType.Cube, center + right * 6f,
+                new Vector3(1.0f, 0.28f, curbLength), rotation, i % 2 == 0 ? red : white, root.transform);
+            CreatePrimitive("Inner rumble strip", PrimitiveType.Cube, center - right * 6f,
+                new Vector3(1.0f, 0.28f, curbLength), rotation, i % 2 == 0 ? white : red, root.transform);
+            CreatePrimitive("Circuit dash", PrimitiveType.Cube, track.GetWorldPointAt(progress, 0.095f),
+                new Vector3(0.22f, 0.025f, curbLength * 0.5f), rotation, lane, root.transform);
+        }
+        return root;
+    }
+
+    private void CreateStadiumDetails(Material cyan, Material amber, Material white, Transform root)
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 30f;
+            Vector3 tangent = new Vector3(-Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+            Vector3 position = new Vector3(Mathf.Cos(angle) * 66f, 0f, Mathf.Sin(angle) * 50f);
+            Quaternion facing = Quaternion.LookRotation(tangent);
+            CreatePrimitive("Trackside lamp post", PrimitiveType.Cylinder,
+                position + Vector3.up * 4f, new Vector3(0.16f, 4f, 0.16f),
+                facing, white, root);
+            CreatePrimitive("Neon lamp", PrimitiveType.Sphere,
+                position + Vector3.up * 8f + tangent * 0.8f,
+                new Vector3(0.55f, 0.18f, 0.18f), facing, i % 3 == 0 ? amber : cyan, root);
+        }
+
+        for (int i = 0; i < 8; i++)
+        {
+            float z = -32f + i * 9f;
+            CreatePrimitive("Grandstand platform", PrimitiveType.Cube,
+                new Vector3(-8f, 1.2f, z), new Vector3(12f, 1.2f, 5f),
+                Quaternion.identity, white, root);
+            for (int row = 0; row < 3; row++)
+            {
+                CreatePrimitive("Grandstand seat", PrimitiveType.Cube,
+                    new Vector3(-8f, 2.1f + row * 0.72f, z),
+                    new Vector3(11f, 0.25f, 0.4f), Quaternion.identity,
+                    row % 2 == 0 ? cyan : amber, root);
+            }
+        }
+    }
+
+    private void CreateCity(Material cyan, Material amber, Transform root)
+    {
+        Random.InitState(2408);
+        for (int i = 0; i < 56; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 56f;
+            float radius = 81f + Random.Range(0f, 54f);
+            float height = Random.Range(14f, i % 4 == 0 ? 70f : 38f);
+            float width = Random.Range(7f, 15f);
+            float depth = Random.Range(8f, 17f);
+            Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            Vector3 position = outward * radius;
+            position.y = height * 0.5f - 0.35f;
+            Color[] palettes =
+            {
+                new Color(0.075f, 0.12f, 0.2f), new Color(0.11f, 0.15f, 0.24f),
+                new Color(0.16f, 0.13f, 0.19f), new Color(0.08f, 0.19f, 0.23f)
+            };
+            Material facade = MakeMaterial(palettes[i % palettes.Length]);
+            GameObject building = CreatePrimitive("Harbor tower " + (i + 1),
+                PrimitiveType.Cube, position, new Vector3(width, height, depth),
+                Quaternion.Euler(0f, -angle * Mathf.Rad2Deg + 90f, 0f), facade, root);
+            AddWindows(building.transform, width, height, depth, i % 2 == 0 ? cyan : amber);
+            CreatePrimitive("Tower crown", PrimitiveType.Cube,
+                position + Vector3.up * (height * 0.52f), new Vector3(width + 0.8f, 0.7f, depth + 0.8f),
+                building.transform.rotation, i % 3 == 0 ? amber : cyan, root);
+        }
+    }
+
+    private void AddWindows(Transform building, float width, float height, float depth, Material glow)
+    {
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        int rows = Mathf.Clamp(Mathf.FloorToInt(height / 4f), 3, 12);
+        int columns = Mathf.Clamp(Mathf.FloorToInt(width / 1.7f), 3, 8);
+        float bottom = -height * 0.43f;
+        float front = -depth * 0.502f;
+        for (int row = 0; row < rows; row++)
+        {
+            for (int column = 0; column < columns; column++)
+            {
+                if ((row + column * 3) % 7 == 0) continue;
+                float x = (-width * 0.42f + column * (width * 0.84f / columns)) / width;
+                float y = (bottom + row * (height * 0.84f / rows)) / height;
+                float z = front / depth;
+                AddQuad(vertices, triangles, new Vector3(x, y, z),
+                    new Vector3(x, y + 0.035f, z),
+                    new Vector3(x + 0.055f, y + 0.035f, z),
+                    new Vector3(x + 0.055f, y, z));
+            }
+        }
+
+        var mesh = new Mesh { name = "Glowing window grid" };
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        var windows = new GameObject("Window lights");
+        windows.transform.SetParent(building, false);
+        windows.AddComponent<MeshFilter>().sharedMesh = mesh;
+        windows.AddComponent<MeshRenderer>().sharedMaterial = glow;
+    }
+
+    private void CreateTrees(Material foliage, Material trunk, Transform root)
+    {
+        for (int i = 0; i < 34; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 34f;
+            Vector3 position = new Vector3(Mathf.Cos(angle) * 23f, 0f, Mathf.Sin(angle) * 15f);
+            CreatePrimitive("Park tree trunk", PrimitiveType.Cylinder, position + Vector3.up * 2f,
+                new Vector3(0.42f, 2f, 0.42f), Quaternion.identity, trunk, root);
+            CreatePrimitive("Park tree canopy", PrimitiveType.Sphere, position + Vector3.up * 4.5f,
+                new Vector3(3.2f, 4.5f, 3.2f), Quaternion.identity, foliage, root);
+        }
+    }
+
+    private void CreateRuralScenery(Transform root, bool desert)
+    {
+        Material terrain = MakeMaterial(desert
+            ? new Color(0.52f, 0.30f, 0.17f) : new Color(0.14f, 0.27f, 0.24f));
+        Material trees = MakeMaterial(desert
+            ? new Color(0.20f, 0.34f, 0.17f) : new Color(0.035f, 0.23f, 0.13f));
+        Material wood = MakeMaterial(new Color(0.24f, 0.14f, 0.08f));
+        Random.State savedState = Random.state;
+        Random.InitState(desert ? 1850 : 936);
+        for (int i = 0; i < 48; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 48f;
+            float distance = Random.Range(78f, 150f);
+            Vector3 position = new Vector3(Mathf.Cos(angle) * distance, 0f, Mathf.Sin(angle) * distance);
+            float height = Random.Range(8f, 28f);
+            CreatePrimitive(desert ? "Sandstone mesa" : "Mountain",
+                PrimitiveType.Sphere, position + Vector3.up * (height * 0.28f),
+                new Vector3(Random.Range(15f, 30f), height, Random.Range(16f, 28f)),
+                Quaternion.identity, terrain, root);
+        }
+        for (int i = 0; i < 38; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 38f;
+            float radiusX = i % 2 == 0 ? 89f : 22f;
+            float radiusZ = i % 2 == 0 ? 68f : 10f;
+            Vector3 position = new Vector3(Mathf.Cos(angle) * radiusX, 0f, Mathf.Sin(angle) * radiusZ);
+            CreatePrimitive(desert ? "Cactus trunk" : "Pine trunk", PrimitiveType.Cylinder,
+                position + Vector3.up * 2.4f, new Vector3(0.42f, 2.4f, 0.42f),
+                Quaternion.identity, desert ? trees : wood, root);
+            CreatePrimitive(desert ? "Cactus arm" : "Pine canopy", desert ? PrimitiveType.Cube : PrimitiveType.Sphere,
+                position + Vector3.up * 4.5f, desert ? new Vector3(2f, 0.5f, 0.5f) : new Vector3(4f, 6f, 4f),
+                Quaternion.identity, trees, root);
+        }
+        Random.state = savedState;
+    }
+
+    private void CreateFinishGate(Material glow, Material white)
+    {
+        CreatePrimitive("Finish gantry left", PrimitiveType.Cube, new Vector3(45.2f, 4.2f, 0f),
+            new Vector3(0.6f, 8f, 0.6f), Quaternion.identity, white, null);
+        CreatePrimitive("Finish gantry right", PrimitiveType.Cube, new Vector3(58.8f, 4.2f, 0f),
+            new Vector3(0.6f, 8f, 0.6f), Quaternion.identity, white, null);
+        CreatePrimitive("Neon finish gantry", PrimitiveType.Cube, new Vector3(52f, 8.1f, 0f),
+            new Vector3(14.2f, 0.65f, 0.8f), Quaternion.identity, glow, null);
+    }
+
+    private void CreateCamera()
+    {
+        var cameraObject = new GameObject("Main Camera");
+        cameraObject.tag = "MainCamera";
+        var camera = cameraObject.AddComponent<Camera>();
+        camera.fieldOfView = 62f;
+        camera.nearClipPlane = 0.1f;
+        camera.farClipPlane = 700f;
+        camera.backgroundColor = Night;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        cameraObject.AddComponent<AudioListener>();
+        cameraObject.AddComponent<CameraController>();
+    }
+
+    private void CreateRaceCars()
+    {
+        GameObject car = BuildCar("Player car", carColors[0]);
+        car.transform.position = track.GetStartPosition();
+        car.transform.rotation = track.GetStartRotation();
+        var body = car.GetComponent<Rigidbody>();
+        body.mass = 1250f;
+        body.drag = 0.15f;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        body.constraints = RigidbodyConstraints.FreezePositionY
+            | RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        playerCar = car.AddComponent<CarController>();
+        car.AddComponent<InputHandler>();
+        carBody = car;
+        nitroFlame = CreatePrimitive("Nitro exhaust flame", PrimitiveType.Sphere,
+            car.transform.TransformPoint(new Vector3(0f, 0.1f, -2.8f)),
+            new Vector3(0.7f, 0.45f, 1.7f), car.transform.rotation,
+            MakeEmissive(Cyan, 2f), car.transform);
+        nitroFlame.SetActive(false);
+
+        race = new GameObject("Race Manager").AddComponent<RaceManager>();
+        race.Configure(track, playerCar, 3, false);
+        CreateRaceGate(-1, 0f);
+        for (int i = 0; i < 3; i++)
+            CreateRaceGate(i, (i + 1) * 0.25f);
+
+        for (int i = 0; i < 3; i++)
+        {
+            GameObject rival = BuildCar("Rival " + (i + 1), carColors[i + 1]);
+            rivals[i] = rival.AddComponent<RivalDriver>();
+            rivals[i].Initialize(track, 0.09f + i * 0.09f, 36f + i * 5f);
+        }
+
+        CameraController camera = Camera.main.GetComponent<CameraController>();
+        camera.SetTargetCar(car.transform);
+        ApplySelectedCar();
+        CreateTraffic();
+    }
+
+    private void CreateRaceGate(int index, float progress)
+    {
+        var gate = new GameObject(index < 0 ? "Finish line trigger" : "Checkpoint " + (index + 1));
+        gates[index + 1] = gate.transform;
+        gate.transform.SetPositionAndRotation(track.GetWorldPointAt(progress, 1.1f),
+            Quaternion.LookRotation(track.GetForwardAt(progress)));
+        var gateCollider = gate.AddComponent<BoxCollider>();
+        gateCollider.isTrigger = true;
+        gateCollider.size = new Vector3(17f, 3f, 2f);
+        gate.AddComponent<RuntimeRaceGate>().Initialize(race, playerCar, index);
+    }
+
+    private void CreateTraffic()
+    {
+        for (int level = 0; level < traffic.Length; level++)
+        {
+            track.SelectLayout(level, LevelNames[level]);
+            traffic[level] = new GameObject(LevelNames[level] + " traffic");
+            int count = level == 0 ? 4 : level == 1 ? 6 : 8;
+            for (int i = 0; i < count; i++)
+            {
+                bool motorcycle = level > 0 && i % 3 == 1;
+                bool oncoming = level == 2 && i % 2 == 1;
+                GameObject vehicle = motorcycle
+                    ? BuildMotorcycle("Traffic motorcycle " + i, carColors[(i + 2) % carColors.Length])
+                    : BuildCar("Traffic car " + i, carColors[(i + 1) % carColors.Length]);
+                vehicle.transform.SetParent(traffic[level].transform, false);
+                TrafficDriver driver = vehicle.AddComponent<TrafficDriver>();
+                driver.Initialize(track, 0.12f + i * (0.8f / count),
+                    55f + (i % 3) * 9f, oncoming ? -1 : 1, oncoming ? -2.6f : 2.6f);
+            }
+            CreateHazards(traffic[level].transform, level);
+        }
+        track.SelectLayout(0, LevelNames[0]);
+    }
+
+    private void CreateHazards(Transform root, int level)
+    {
+        Material orange = MakeMaterial(new Color(0.95f, 0.29f, 0.05f));
+        Material stripe = MakeMaterial(new Color(0.9f, 0.9f, 0.85f));
+        for (int i = 0; i < level + 2; i++)
+        {
+            float progress = 0.18f + i * 0.21f;
+            Vector3 forward = track.GetForwardAt(progress);
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Vector3 position = track.GetWorldPointAt(progress, 0.55f)
+                + right * (i % 2 == 0 ? -3.4f : 3.4f);
+            GameObject barrel = CreatePrimitive("Movable roadwork barrel", PrimitiveType.Cylinder,
+                position, new Vector3(1f, 0.55f, 1f), Quaternion.identity, orange, root, true);
+            CreatePrimitive("Reflective barrel stripe", PrimitiveType.Cylinder,
+                position + Vector3.up * 0.15f, new Vector3(1.02f, 0.09f, 1.02f),
+                Quaternion.identity, stripe, barrel.transform);
+            Rigidbody body = barrel.AddComponent<Rigidbody>();
+            body.mass = 50f;
+            body.useGravity = false;
+            body.drag = 2f;
+            body.constraints = RigidbodyConstraints.FreezePositionY
+                | RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            barrel.AddComponent<ResettableHazard>();
+        }
+    }
+
+    private GameObject BuildMotorcycle(string name, Color paint)
+    {
+        var root = new GameObject(name);
+        Material frame = MakeMaterial(paint);
+        Material black = MakeMaterial(new Color(0.025f, 0.03f, 0.035f));
+        Material helmet = MakeMaterial(new Color(0.8f, 0.85f, 0.88f));
+        for (int axle = -1; axle <= 1; axle += 2)
+            CreatePrimitive("Motorcycle wheel", PrimitiveType.Cylinder,
+                new Vector3(0f, -0.02f, axle * 1.05f), new Vector3(0.8f, 0.14f, 0.8f),
+                Quaternion.Euler(0f, 0f, 90f), black, root.transform);
+        CreatePrimitive("Motorcycle frame", PrimitiveType.Cube, new Vector3(0f, 0.25f, 0f),
+            new Vector3(0.48f, 0.45f, 1.9f), Quaternion.identity, frame, root.transform);
+        CreatePrimitive("Rider body", PrimitiveType.Cube, new Vector3(0f, 0.85f, -0.2f),
+            new Vector3(0.62f, 0.9f, 0.6f), Quaternion.Euler(18f, 0f, 0f), black, root.transform);
+        CreatePrimitive("Rider helmet", PrimitiveType.Sphere, new Vector3(0f, 1.43f, 0.1f),
+            new Vector3(0.5f, 0.5f, 0.5f), Quaternion.identity, helmet, root.transform);
+        var box = root.AddComponent<BoxCollider>();
+        box.center = new Vector3(0f, 0.35f, 0f);
+        box.size = new Vector3(0.8f, 1.5f, 2.5f);
+        root.AddComponent<Rigidbody>().useGravity = false;
+        return root;
+    }
+
+    private GameObject BuildCar(string name, Color paint)
+    {
+        Material bodyMaterial = MakeMaterial(paint);
+        Material glass = MakeMaterial(new Color(0.018f, 0.08f, 0.12f));
+        Material tire = MakeMaterial(new Color(0.018f, 0.02f, 0.025f));
+        Material metal = MakeMaterial(new Color(0.35f, 0.45f, 0.5f));
+        Material light = MakeEmissive(new Color(0.5f, 0.9f, 1f), 1.6f);
+        GameObject root = new GameObject(name);
+        CreatePrimitive("Chassis", PrimitiveType.Cube, Vector3.zero,
+            new Vector3(2f, 0.5f, 4.3f), Quaternion.identity, bodyMaterial, root.transform, false);
+        CreatePrimitive("Front hood", PrimitiveType.Cube, new Vector3(0f, 0.38f, 1.1f),
+            new Vector3(1.75f, 0.28f, 1.6f), Quaternion.identity, bodyMaterial, root.transform, false);
+        CreatePrimitive("Cockpit", PrimitiveType.Cube, new Vector3(0f, 0.82f, -0.05f),
+            new Vector3(1.38f, 0.65f, 1.75f), Quaternion.identity, glass, root.transform, false);
+        CreatePrimitive("Rear spoiler", PrimitiveType.Cube, new Vector3(0f, 0.82f, -1.8f),
+            new Vector3(2.15f, 0.12f, 0.4f), Quaternion.identity, bodyMaterial, root.transform, false);
+        CreatePrimitive("Front splitter", PrimitiveType.Cube, new Vector3(0f, -0.02f, 2.05f),
+            new Vector3(2.25f, 0.12f, 0.3f), Quaternion.identity, metal, root.transform, false);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int axle = -1; axle <= 1; axle += 2)
+            {
+                CreatePrimitive("Performance tire", PrimitiveType.Cylinder,
+                    new Vector3(side * 1.02f, -0.06f, axle * 1.38f),
+                    new Vector3(0.82f, 0.28f, 0.82f), Quaternion.Euler(0f, 0f, 90f),
+                    tire, root.transform, false);
+                CreatePrimitive("Wheel hub", PrimitiveType.Cylinder,
+                    new Vector3(side * 1.18f, -0.06f, axle * 1.38f),
+                    new Vector3(0.42f, 0.3f, 0.42f), Quaternion.Euler(0f, 0f, 90f),
+                    metal, root.transform, false);
+            }
+            CreatePrimitive("Headlamp", PrimitiveType.Cube, new Vector3(side * 0.64f, 0.17f, 2.04f),
+                new Vector3(0.55f, 0.16f, 0.08f), Quaternion.identity, light, root.transform, false);
+        }
+
+        var collider = root.AddComponent<BoxCollider>();
+        collider.center = new Vector3(0f, 0.24f, 0f);
+        collider.size = new Vector3(2.1f, 0.85f, 4.5f);
+        root.AddComponent<Rigidbody>().useGravity = false;
+        return root;
+    }
+
+    private void CreateInterface()
+    {
+        if (FindObjectOfType<EventSystem>() == null)
+        {
+            var eventSystem = new GameObject("Event System");
+            eventSystem.AddComponent<EventSystem>();
+            eventSystem.AddComponent<StandaloneInputModule>();
+        }
+
+        GameObject canvasObject = new GameObject("SpeedEmpire HUD");
+        canvasObject.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        canvasObject.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        canvasObject.GetComponent<CanvasScaler>().referenceResolution = new Vector2(1920f, 1080f);
+        canvasObject.GetComponent<CanvasScaler>().matchWidthOrHeight = 0.5f;
+        canvasObject.AddComponent<GraphicRaycaster>();
+
+        var safeArea = new GameObject("Safe Area", typeof(RectTransform), typeof(ScreenSafeArea));
+        safeArea.transform.SetParent(canvasObject.transform, false);
+        safeArea.GetComponent<ScreenSafeArea>().Refresh();
+
+        CreateRaceHud(safeArea.transform);
+        CreateMenu(safeArea.transform);
+        CreateGarage(safeArea.transform);
+        CreateResults(safeArea.transform);
+    }
+
+    private void CreateRaceHud(Transform parent)
+    {
+        var topLeft = CreatePanel("Race info", parent, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(440f, 145f), new Vector2(250f, -90f), new Color(0.025f, 0.07f, 0.12f, 0.84f));
+        speedText = CreateText(topLeft.transform, "000", 54, Color.white,
+            new Vector2(0f, 0.50f), new Vector2(0.32f, 1f), Vector2.zero);
+        CreateText(topLeft.transform, "KM/H", 18, Cyan, new Vector2(0f, 0f),
+            new Vector2(0.32f, 0.48f), new Vector2(0f, 15f));
+        nitroText = CreateText(topLeft.transform, "NITRO 100%", 14, Cyan,
+            new Vector2(0f, 0f), new Vector2(0.32f, 0.28f), Vector2.zero);
+        raceText = CreateText(topLeft.transform, "LAP 1 / 3", 20, Color.white,
+            new Vector2(0.33f, 0f), new Vector2(1f, 1f), new Vector2(10f, 0f));
+        raceText.alignment = TextAnchor.MiddleLeft;
+
+        moneyText = CreateText(parent, "¢ 5,000", 23, new Color(1f, 0.79f, 0.25f),
+            new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-175f, -50f), new Vector2(290f, 55f));
+        moneyText.alignment = TextAnchor.MiddleRight;
+
+        CreateButton(parent, "PAUSE", new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(105f, 74f), new Vector2(-78f, -125f), new Color(0.04f, 0.14f, 0.2f, 0.9f),
+            () => PauseRace(), 19);
+        CreateButton(parent, "RESET", new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(105f, 74f), new Vector2(-198f, -125f), new Color(0.04f, 0.14f, 0.2f, 0.9f),
+            () => race.ResetPlayerToTrack(), 19);
+        CreateHoldButton(parent, "◀", new Vector2(0f, 0f), new Vector2(0f, 0f),
+            new Vector2(110f, 105f), new Vector2(91f, 105f), -1f, false, false);
+        CreateHoldButton(parent, "▶", new Vector2(0f, 0f), new Vector2(0f, 0f),
+            new Vector2(110f, 105f), new Vector2(220f, 105f), 1f, false, false);
+        CreateHoldButton(parent, "THROTTLE", new Vector2(1f, 0f), new Vector2(1f, 0f),
+            new Vector2(180f, 112f), new Vector2(-145f, 118f), 0f, true, false);
+        CreateHoldButton(parent, "BRAKE", new Vector2(1f, 0f), new Vector2(1f, 0f),
+            new Vector2(130f, 105f), new Vector2(-325f, 118f), 0f, false, false, true);
+        CreateHoldButton(parent, "NITRO", new Vector2(1f, 0f), new Vector2(1f, 0f),
+            new Vector2(145f, 82f), new Vector2(-155f, 232f), 0f, false, true);
+    }
+
+    private void CreateMenu(Transform parent)
+    {
+        menuPanel = CreatePanel("Main menu", parent, Vector2.zero, Vector2.one,
+            Vector2.zero, Vector2.zero, new Color(0.008f, 0.025f, 0.055f, 0.94f));
+        CreateText(menuPanel.transform, "SPEED", 40, Color.white, new Vector2(0.5f, 0.84f),
+            new Vector2(0.5f, 0.84f), new Vector2(0f, 45f), new Vector2(480f, 70f));
+        CreateText(menuPanel.transform, "EMPIRE", 96, Cyan, new Vector2(0.5f, 0.74f),
+            new Vector2(0.5f, 0.74f), Vector2.zero, new Vector2(800f, 120f));
+        levelText = CreateText(menuPanel.transform, "", 23,
+            new Color(0.64f, 0.78f, 0.87f), new Vector2(0.5f, 0.65f),
+            new Vector2(0.5f, 0.65f), Vector2.zero, new Vector2(720f, 45f));
+        previousLevelButton = CreateButton(menuPanel.transform, "<", new Vector2(0.25f, 0.65f),
+            new Vector2(0.25f, 0.65f), new Vector2(70f, 55f), Vector2.zero,
+            new Color(0.07f, 0.16f, 0.24f), () => SelectLevel(selectedLevel - 1), 28);
+        nextLevelButton = CreateButton(menuPanel.transform, ">", new Vector2(0.75f, 0.65f),
+            new Vector2(0.75f, 0.65f), new Vector2(70f, 55f), Vector2.zero,
+            new Color(0.07f, 0.16f, 0.24f), () => SelectLevel(selectedLevel + 1), 28);
+        menuHint = CreateText(menuPanel.transform, "SELECT A CIRCUIT  /  THREE LAPS",
+            20, new Color(0.64f, 0.72f, 0.8f), new Vector2(0.5f, 0.59f),
+            new Vector2(0.5f, 0.59f), Vector2.zero, new Vector2(760f, 42f));
+        Button startButton = CreateButton(menuPanel.transform, "START RACE", new Vector2(0.5f, 0.46f),
+            new Vector2(0.5f, 0.46f), new Vector2(410f, 82f), Vector2.zero,
+            new Color(0.02f, 0.48f, 0.62f), StartRace, 28);
+        startLabel = startButton.GetComponentInChildren<Text>();
+        garageButton = CreateButton(menuPanel.transform, "GARAGE", new Vector2(0.5f, 0.34f),
+            new Vector2(0.5f, 0.34f), new Vector2(330f, 68f), Vector2.zero,
+            new Color(0.07f, 0.16f, 0.24f), OpenGarage, 23);
+        offlineText = CreateText(menuPanel.transform, "", 18, new Color(1f, 0.79f, 0.25f),
+            new Vector2(0.5f, 0.25f), new Vector2(0.5f, 0.25f), Vector2.zero, new Vector2(760f, 38f));
+        CreateText(menuPanel.transform, "WASD / ARROWS TO DRIVE     SPACE TO BOOST     R TO RESET",
+            17, new Color(0.68f, 0.78f, 0.86f), new Vector2(0.5f, 0.16f),
+            new Vector2(0.5f, 0.16f), Vector2.zero, new Vector2(760f, 38f));
+        CreateText(menuPanel.transform, "TOUCH CONTROLS AVAILABLE IN RACE",
+            14, new Color(0.38f, 0.57f, 0.67f), new Vector2(0.5f, 0.11f),
+            new Vector2(0.5f, 0.11f), Vector2.zero, new Vector2(600f, 32f));
+    }
+
+    private void CreateGarage(Transform parent)
+    {
+        garagePanel = CreatePanel("Garage", parent, Vector2.zero, Vector2.one,
+            Vector2.zero, Vector2.zero, new Color(0.008f, 0.025f, 0.055f, 0.96f));
+        CreateText(garagePanel.transform, "DRIVER GARAGE", 44, Cyan,
+            new Vector2(0.5f, 0.81f), new Vector2(0.5f, 0.81f), Vector2.zero, new Vector2(700f, 70f));
+        garageTitle = CreateText(garagePanel.transform, "", 38, Color.white,
+            new Vector2(0.5f, 0.63f), new Vector2(0.5f, 0.63f), Vector2.zero, new Vector2(500f, 60f));
+        garageStats = CreateText(garagePanel.transform, "", 22, new Color(0.7f, 0.82f, 0.88f),
+            new Vector2(0.5f, 0.52f), new Vector2(0.5f, 0.52f), Vector2.zero, new Vector2(800f, 55f));
+        CreateButton(garagePanel.transform, "‹", new Vector2(0.26f, 0.61f), new Vector2(0.26f, 0.61f),
+            new Vector2(90f, 80f), Vector2.zero, new Color(0.08f, 0.19f, 0.27f),
+            () => ChangeGarageCar(-1), 42);
+        CreateButton(garagePanel.transform, "›", new Vector2(0.74f, 0.61f), new Vector2(0.74f, 0.61f),
+            new Vector2(90f, 80f), Vector2.zero, new Color(0.08f, 0.19f, 0.27f),
+            () => ChangeGarageCar(1), 42);
+        garageAction = CreateButton(garagePanel.transform, "SELECT CAR", new Vector2(0.5f, 0.36f),
+            new Vector2(0.5f, 0.36f), new Vector2(360f, 76f), Vector2.zero,
+            new Color(0.02f, 0.48f, 0.62f), SelectOrBuyCar, 24);
+        CreateButton(garagePanel.transform, "BACK", new Vector2(0.5f, 0.21f),
+            new Vector2(0.5f, 0.21f), new Vector2(240f, 60f), Vector2.zero,
+            new Color(0.07f, 0.16f, 0.24f), CloseGarage, 20);
+        garagePanel.SetActive(false);
+    }
+
+    private void CreateResults(Transform parent)
+    {
+        resultPanel = CreatePanel("Race results", parent, Vector2.zero, Vector2.one,
+            Vector2.zero, Vector2.zero, new Color(0.008f, 0.025f, 0.055f, 0.96f));
+        CreateText(resultPanel.transform, "CHECKERED FLAG", 34, Cyan,
+            new Vector2(0.5f, 0.68f), new Vector2(0.5f, 0.68f), Vector2.zero, new Vector2(700f, 60f));
+        resultHeading = CreateText(resultPanel.transform, "RACE COMPLETE", 72, Color.white,
+            new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), Vector2.zero, new Vector2(900f, 100f));
+        resultDetails = CreateText(resultPanel.transform, "", 24,
+            new Color(0.65f, 0.78f, 0.86f), new Vector2(0.5f, 0.44f),
+            new Vector2(0.5f, 0.44f), Vector2.zero, new Vector2(620f, 48f));
+        CreateButton(resultPanel.transform, "CONTINUE", new Vector2(0.5f, 0.3f),
+            new Vector2(0.5f, 0.3f), new Vector2(330f, 76f), Vector2.zero,
+            new Color(0.02f, 0.48f, 0.62f), ReturnToMenu, 24);
+        resultPanel.SetActive(false);
+    }
+
+    private void StartRace()
+    {
+        bool resume = gameState.IsPaused();
+        resultShown = false;
+        resultPanel.SetActive(false);
+        menuPanel.SetActive(false);
+        garagePanel.SetActive(false);
+        if (resume)
+        {
+            gameState.ResumeGame();
+        }
+        else
+        {
+            gameState.ChangeState(GameStateManager.GameState.InRace);
+            race.InitializeRace();
+            foreach (TrafficDriver vehicle in traffic[selectedLevel].GetComponentsInChildren<TrafficDriver>())
+                vehicle.ResetVehicle();
+            foreach (ResettableHazard hazard in traffic[selectedLevel].GetComponentsInChildren<ResettableHazard>())
+                hazard.ResetHazard();
+            foreach (RivalDriver rival in rivals)
+                rival.ResetDriver();
+        }
+        SetPauseMenu(false);
+    }
+
+    private void PauseRace()
+    {
+        if (race != null && race.IsRaceActive()
+            && gameState.GetCurrentState() == GameStateManager.GameState.InRace)
+        {
+            menuPanel.SetActive(true);
+            gameState.PauseGame();
+            HoldDriveButton.ResetAll();
+            SetPauseMenu(true);
+        }
+    }
+
+    private void SetPauseMenu(bool paused)
+    {
+        startLabel.text = paused ? "RESUME RACE" : "START RACE";
+        menuHint.text = paused ? "RACE PAUSED" : "SELECT A CIRCUIT  /  THREE LAPS";
+        previousLevelButton.interactable = !paused;
+        nextLevelButton.interactable = !paused;
+        garageButton.interactable = !paused;
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused && gameState != null)
+            PauseRace();
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused && gameState != null)
+            PauseRace();
+    }
+
+    private void OpenGarage()
+    {
+        if (gameState.IsPaused()) return;
+        garageSelection = Mathf.Clamp(player.GetPlayerData().selectedCar, 0, CarNames.Length - 1);
+        menuPanel.SetActive(false);
+        garagePanel.SetActive(true);
+        RefreshGarage();
+    }
+
+    private void ChangeGarageCar(int delta)
+    {
+        garageSelection = (garageSelection + delta + CarNames.Length) % CarNames.Length;
+        RefreshGarage();
+    }
+
+    private void RefreshGarage()
+    {
+        bool owned = player.IsCarUnlocked(garageSelection);
+        garageTitle.text = CarNames[garageSelection] + (owned ? "" : "  /  LOCKED");
+        garageTitle.color = carColors[garageSelection];
+        garageStats.text = "TOP SPEED  " + (190 + garageSelection * 11) + " KM/H"
+            + "      LAUNCH  " + (95 + garageSelection * 8)
+            + "      HANDLING  " + (105 + garageSelection * 5);
+        garageAction.GetComponentInChildren<Text>().text = owned
+            ? (player.GetPlayerData().selectedCar == garageSelection ? "CURRENT CAR" : "SELECT CAR")
+            : "UNLOCK  /  ¢ " + (5000 + garageSelection * 7500).ToString("N0");
+    }
+
+    private void SelectOrBuyCar()
+    {
+        int cost = 5000 + garageSelection * 7500;
+        if (!player.TrySelectOrPurchaseCar(garageSelection, cost))
+        {
+            garageStats.text = "NOT ENOUGH COINS  /  EARN MORE BY FINISHING RACES";
+            return;
+        }
+        ApplySelectedCar();
+        RefreshGarage();
+    }
+
+    private void ApplySelectedCar()
+    {
+        int selection = player.GetPlayerData().selectedCar;
+        if (selection < 0 || selection >= CarNames.Length || !player.IsCarUnlocked(selection))
+            selection = 0;
+        playerCar.SetCarData(new CarData
+        {
+            speed = 190 + selection * 11,
+            acceleration = 95 + selection * 8,
+            handling = 105 + selection * 5
+        });
+        SetCarPaint(carBody, carColors[selection]);
+    }
+
+    private void SelectLevel(int index)
+    {
+        if (gameState.IsPaused()) return;
+        selectedLevel = (index % LevelNames.Length + LevelNames.Length) % LevelNames.Length;
+        track.SelectLayout(selectedLevel, LevelNames[selectedLevel]);
+        for (int i = 0; i < scenery.Length; i++)
+        {
+            scenery[i].SetActive(i == selectedLevel);
+            traffic[i].SetActive(i == selectedLevel);
+            roads[i].SetActive(i == selectedLevel);
+        }
+        for (int i = 0; i < gates.Length; i++)
+        {
+            float progress = i * 0.25f;
+            gates[i].SetPositionAndRotation(track.GetWorldPointAt(progress, 1.1f),
+                Quaternion.LookRotation(track.GetForwardAt(progress)));
+        }
+        foreach (TrafficDriver vehicle in traffic[selectedLevel].GetComponentsInChildren<TrafficDriver>())
+            vehicle.ResetVehicle();
+        foreach (RivalDriver rival in rivals)
+            rival.ResetDriver();
+        playerCar.ResetCar(track.GetStartPosition());
+        playerCar.transform.rotation = track.GetStartRotation();
+        Camera.main.GetComponent<CameraController>().SetTargetCar(playerCar.transform);
+        Color[] groundColors =
+        {
+            new Color(0.055f, 0.095f, 0.12f), new Color(0.52f, 0.32f, 0.18f),
+            new Color(0.10f, 0.19f, 0.16f)
+        };
+        Color[] skyColors =
+        {
+            new Color(0.12f, 0.18f, 0.29f), new Color(0.65f, 0.39f, 0.24f),
+            new Color(0.35f, 0.49f, 0.52f)
+        };
+        groundMaterial.color = groundColors[selectedLevel];
+        parkMaterial.color = Color.Lerp(groundColors[selectedLevel], Color.green, 0.15f);
+        RenderSettings.fogColor = skyColors[selectedLevel];
+        RenderSettings.ambientLight = Color.Lerp(skyColors[selectedLevel], Color.white, 0.35f);
+        Camera.main.backgroundColor = skyColors[selectedLevel];
+        sun.color = selectedLevel == 1 ? new Color(1f, 0.68f, 0.42f) : Color.white;
+        if (levelText != null)
+            levelText.text = LevelNames[selectedLevel];
+    }
+
+    private void CloseGarage()
+    {
+        garagePanel.SetActive(false);
+        menuPanel.SetActive(true);
+    }
+
+    private void ReturnToMenu()
+    {
+        resultPanel.SetActive(false);
+        menuPanel.SetActive(true);
+        gameState.ChangeState(GameStateManager.GameState.MainMenu);
+        Time.timeScale = 0f;
+        race.StopRace();
+        resultShown = false;
+    }
+
+    private static void SetCarPaint(GameObject car, Color color)
+    {
+        foreach (Renderer renderer in car.GetComponentsInChildren<Renderer>())
+        {
+            if (renderer.gameObject.name == "Chassis" || renderer.gameObject.name == "Front hood"
+                || renderer.gameObject.name == "Rear spoiler")
+            {
+                renderer.material.color = color;
+            }
+        }
+    }
+
+    private Mesh BuildRoadMesh(int segments, float halfWidth)
+    {
+        var vertices = new Vector3[(segments + 1) * 2];
+        var triangles = new int[segments * 6];
+        for (int i = 0; i <= segments; i++)
+        {
+            float progress = (float)i / segments;
+            Vector3 center = track.GetWorldPointAt(progress);
+            Vector3 right = Vector3.Cross(Vector3.up, track.GetForwardAt(progress));
+            vertices[i * 2] = center - right * halfWidth;
+            vertices[i * 2 + 1] = center + right * halfWidth;
+        }
+
+        for (int i = 0; i < segments; i++)
+        {
+            int index = i * 6;
+            int vertex = i * 2;
+            triangles[index] = vertex;
+            triangles[index + 1] = vertex + 2;
+            triangles[index + 2] = vertex + 1;
+            triangles[index + 3] = vertex + 1;
+            triangles[index + 4] = vertex + 2;
+            triangles[index + 5] = vertex + 3;
+        }
+
+        var mesh = new Mesh { name = track.GetTrackName() + " asphalt mesh" };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private static void AddQuad(List<Vector3> vertices, List<int> triangles,
+        Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        int index = vertices.Count;
+        vertices.Add(a);
+        vertices.Add(b);
+        vertices.Add(c);
+        vertices.Add(d);
+        triangles.Add(index);
+        triangles.Add(index + 1);
+        triangles.Add(index + 2);
+        triangles.Add(index);
+        triangles.Add(index + 2);
+        triangles.Add(index + 3);
+    }
+
+    private static GameObject CreatePrimitive(string name, PrimitiveType type,
+        Vector3 position, Vector3 scale, Quaternion rotation, Material material,
+        Transform parent, bool collider = false)
+    {
+        GameObject item = GameObject.CreatePrimitive(type);
+        item.name = name;
+        item.transform.SetParent(parent, false);
+        item.transform.SetPositionAndRotation(position, rotation);
+        item.transform.localScale = scale;
+        Renderer renderer = item.GetComponent<Renderer>();
+        if (renderer != null) renderer.sharedMaterial = material;
+        if (!collider)
+        {
+            Collider primitiveCollider = item.GetComponent<Collider>();
+            if (primitiveCollider != null) Destroy(primitiveCollider);
+        }
+        return item;
+    }
+
+    private static Material MakeMaterial(Color color)
+    {
+        Shader shader = Resources.Load<Shader>("SpeedEmpireLit");
+        if (shader == null)
+            throw new System.InvalidOperationException("The SpeedEmpireLit shader is missing from Resources.");
+        var material = new Material(shader);
+        material.color = color;
+        material.SetFloat("_Glossiness", 0.35f);
+        return material;
+    }
+
+    private static Material MakeEmissive(Color color, float intensity)
+    {
+        Material material = MakeMaterial(color);
+        material.EnableKeyword("_EMISSION");
+        material.SetColor("_EmissionColor", color * intensity);
+        return material;
+    }
+
+    private static GameObject CreatePanel(string name, Transform parent, Vector2 anchorMin,
+        Vector2 anchorMax, Vector2 size, Vector2 position, Color color)
+    {
+        var panel = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        panel.transform.SetParent(parent, false);
+        var rect = panel.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
+        panel.GetComponent<Image>().color = color;
+        return panel;
+    }
+
+    private static Text CreateText(Transform parent, string value, int size, Color color,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2? dimensions = null)
+    {
+        var textObject = new GameObject("Text - " + value, typeof(RectTransform),
+            typeof(CanvasRenderer), typeof(Text));
+        textObject.transform.SetParent(parent, false);
+        var rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = dimensions ?? (anchorMin == anchorMax ? new Vector2(280f, 48f) : Vector2.zero);
+        rect.anchoredPosition = position;
+        Text text = textObject.GetComponent<Text>();
+        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.text = value;
+        text.fontSize = size;
+        text.color = color;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.fontStyle = FontStyle.Bold;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.raycastTarget = false;
+        return text;
+    }
+
+    private static Button CreateButton(Transform parent, string label,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 size, Vector2 position,
+        Color color, UnityEngine.Events.UnityAction action, int fontSize)
+    {
+        var buttonObject = new GameObject("Button - " + label, typeof(RectTransform),
+            typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(parent, false);
+        var rect = buttonObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
+        Image image = buttonObject.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = true;
+        Button button = buttonObject.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(action);
+        CreateText(buttonObject.transform, label, fontSize, Color.white,
+            Vector2.zero, Vector2.one, Vector2.zero);
+        return button;
+    }
+
+    private static void CreateHoldButton(Transform parent, string label,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 size, Vector2 position,
+        float steering, bool throttle, bool nitro, bool brake = false)
+    {
+        Button button = CreateButton(parent, label, anchorMin, anchorMax,
+            size, position, new Color(0.02f, 0.11f, 0.17f, 0.86f), () => { },
+            throttle ? 18 : 32);
+        var hold = button.gameObject.AddComponent<HoldDriveButton>();
+        hold.Configure(steering, throttle, nitro, brake);
+    }
+
+    private static string FormatTime(float value)
+    {
+        int minutes = Mathf.FloorToInt(value / 60f);
+        int seconds = Mathf.FloorToInt(value % 60f);
+        return minutes.ToString("00") + ":" + seconds.ToString("00");
+    }
+}

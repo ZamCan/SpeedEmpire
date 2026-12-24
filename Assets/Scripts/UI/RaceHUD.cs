@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 
 public class RaceHUD : MonoBehaviour
 {
@@ -9,19 +8,19 @@ public class RaceHUD : MonoBehaviour
     [SerializeField] private CanvasScaler canvasScaler;
 
     [Header("Speed & Performance")]
-    [SerializeField] private TextMeshProUGUI speedDisplay;
+    [SerializeField] private Text speedDisplay;
     [SerializeField] private Image speedometerFill;
-    [SerializeField] private TextMeshProUGUI raceTimerDisplay;
-    [SerializeField] private TextMeshProUGUI lapCounterDisplay;
+    [SerializeField] private Text raceTimerDisplay;
+    [SerializeField] private Text lapCounterDisplay;
 
     [Header("Nitro System")]
     [SerializeField] private Image nitroBar;
     [SerializeField] private Image nitroBorder;
-    [SerializeField] private TextMeshProUGUI nitroPercentDisplay;
+    [SerializeField] private Text nitroPercentDisplay;
 
     [Header("Race Info")]
-    [SerializeField] private TextMeshProUGUI bestLapDisplay;
-    [SerializeField] private TextMeshProUGUI currentLapDisplay;
+    [SerializeField] private Text bestLapDisplay;
+    [SerializeField] private Text currentLapDisplay;
     [SerializeField] private Image positionIndicator;
 
     [Header("Buttons")]

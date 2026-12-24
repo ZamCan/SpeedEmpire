@@ -8,6 +8,7 @@ public class RaceManager : MonoBehaviour
     [SerializeField] private CarController playerCar;
     [SerializeField] private float raceTimeout = 300f; // 5 minutes
     [SerializeField] private int lapsToWin = 3;
+    [SerializeField] private bool startAutomatically = true;
 
     private float raceTimer = 0f;
     private int currentLap = 0;
@@ -15,15 +16,19 @@ public class RaceManager : MonoBehaviour
     private float currentLapTime = 0f;
     private bool raceActive = false;
     private bool raceFinished = false;
+    private int nextCheckpoint;
+    private bool wonRace;
+    private int lastReward;
 
     private List<RaceData> raceHistory = new List<RaceData>();
 
     public event Action<int> OnLapComplete;
     public event Action OnRaceFinish;
+    public event Action<bool, int> OnRaceResult;
 
     private void Start()
     {
-        InitializeRace();
+        if (startAutomatically) InitializeRace();
     }
 
     private void Update()
@@ -34,7 +39,7 @@ public class RaceManager : MonoBehaviour
         currentLapTime += Time.deltaTime;
 
         // Check race timeout
-        if (raceTimer > raceTimeout)
+        if (raceTimer >= raceTimeout)
         {
             FinishRace(false);
         }
@@ -42,16 +47,26 @@ public class RaceManager : MonoBehaviour
 
     public void InitializeRace()
     {
+        if (trackManager == null || playerCar == null)
+        {
+            Debug.LogError("[RaceManager] Cannot start a race without a track and player car.");
+            return;
+        }
+
         raceActive = true;
         raceFinished = false;
         raceTimer = 0f;
         currentLap = 0;
         currentLapTime = 0f;
         bestLapTime = float.MaxValue;
+        nextCheckpoint = 0;
+        wonRace = false;
+        lastReward = 0;
 
         if (playerCar != null)
         {
             playerCar.ResetCar(trackManager.GetStartPosition());
+            playerCar.transform.rotation = trackManager.GetStartRotation();
         }
 
         Debug.Log("[RaceManager] Race initialized");
@@ -59,7 +74,10 @@ public class RaceManager : MonoBehaviour
 
     public void OnLapCrossFinishLine()
     {
+        if (!raceActive || raceFinished || nextCheckpoint != 3) return;
+
         currentLap++;
+        nextCheckpoint = 0;
         
         if (currentLapTime < bestLapTime)
         {
@@ -78,10 +96,26 @@ public class RaceManager : MonoBehaviour
         }
     }
 
+    public void OnCheckpointPassed(int index)
+    {
+        if (raceActive && !raceFinished && index == nextCheckpoint && index < 3)
+            nextCheckpoint++;
+    }
+
+    public void ResetPlayerToTrack()
+    {
+        if (!raceActive || trackManager == null || playerCar == null) return;
+        nextCheckpoint = 0;
+        playerCar.ResetCar(trackManager.GetStartPosition());
+        playerCar.transform.rotation = trackManager.GetStartRotation();
+    }
+
     public void FinishRace(bool won)
     {
+        if (!raceActive || raceFinished) return;
         raceActive = false;
         raceFinished = true;
+        wonRace = won;
 
         RaceData raceData = new RaceData
         {
@@ -96,25 +130,50 @@ public class RaceManager : MonoBehaviour
 
         if (won)
         {
-            PlayerManager pm = GameManager.Instance.GetPlayerManager();
-            int reward = (int)(5000 * (1 + (20 - raceTimer) / 20f)); // Bonus for speed
-            pm.AddCurrency(reward);
-            pm.AddRaceWin();
-            Debug.Log($"[RaceManager] Race won! Earned {reward} coins");
+            int reward = Mathf.RoundToInt(1500f + Mathf.Clamp(90f - raceTimer, 0f, 90f) * 35f);
+            if (GameManager.Instance != null && GameManager.Instance.GetPlayerManager() != null)
+            {
+                lastReward = GameManager.Instance.GetPlayerManager().RecordRaceWin(reward);
+            }
+            else
+            {
+                Debug.LogError("[RaceManager] Cannot record winnings without a player profile.");
+            }
+            Debug.Log($"[RaceManager] Race won! Earned {lastReward} coins");
         }
         else
         {
             Debug.Log("[RaceManager] Race failed - timeout");
         }
 
+        OnRaceResult?.Invoke(won, Mathf.Max(0, raceData.lapsCompleted));
         OnRaceFinish?.Invoke();
     }
 
+    public void Configure(TrackManager track, CarController car, int laps = 3, bool autoStart = true)
+    {
+        trackManager = track;
+        playerCar = car;
+        lapsToWin = Mathf.Max(1, laps);
+        startAutomatically = autoStart;
+    }
+
+    public void StopRace()
+    {
+        raceActive = false;
+        raceFinished = false;
+    }
+
+    public void SetTimeout(float seconds) => raceTimeout = Mathf.Max(30f, seconds);
     public float GetRaceTimer() => raceTimer;
+    public float GetRemainingTime() => Mathf.Max(0f, raceTimeout - raceTimer);
+    public int GetNextCheckpoint() => nextCheckpoint;
     public int GetCurrentLap() => currentLap;
     public float GetBestLapTime() => bestLapTime;
     public bool IsRaceActive() => raceActive;
     public bool IsRaceFinished() => raceFinished;
+    public bool WasWon() => wonRace;
+    public int GetLastReward() => lastReward;
 }
 
 [System.Serializable]

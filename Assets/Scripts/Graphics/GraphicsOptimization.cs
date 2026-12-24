@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.Rendering.PostProcessing;
 
 public class GraphicsOptimization : MonoBehaviour
 {
@@ -7,12 +6,6 @@ public class GraphicsOptimization : MonoBehaviour
     [SerializeField] private bool enablePostProcessing = true;
     [SerializeField] private bool enableDynamicResolution = true;
     [SerializeField] private float targetFrameRate = 60f;
-
-    [Header("Post-Processing")]
-    [SerializeField] private PostProcessVolume postProcessVolume;
-    [SerializeField] private bool useBloom = true;
-    [SerializeField] private bool useAmbientOcclusion = true;
-    [SerializeField] private bool useMotionBlur = false;
 
     [Header("LOD Settings")]
     [SerializeField] private int maxLODLevel = 2;
@@ -41,41 +34,7 @@ public class GraphicsOptimization : MonoBehaviour
         // Disable unnecessary features
         QualitySettings.maxQueuedFrames = 1;
 
-        // Configure post-processing
-        if (enablePostProcessing && postProcessVolume != null)
-        {
-            ConfigurePostProcessing();
-        }
-
         Debug.Log("[GraphicsOptimization] Mobile graphics optimized");
-    }
-
-    private void ConfigurePostProcessing()
-    {
-        // Get post-processing profile
-        var profile = postProcessVolume.profile;
-
-        // Bloom settings for glassmorphic effect
-        if (profile.TryGetSettings(out Bloom bloom))
-        {
-            bloom.enabled.value = useBloom;
-            bloom.intensity.value = 0.5f;
-        }
-
-        // Ambient Occlusion for depth
-        if (profile.TryGetSettings(out AmbientOcclusion ao))
-        {
-            ao.enabled.value = useAmbientOcclusion;
-            ao.intensity.value = 0.3f;
-        }
-
-        // Disable motion blur for performance
-        if (profile.TryGetSettings(out MotionBlur mb))
-        {
-            mb.enabled.value = useMotionBlur;
-        }
-
-        Debug.Log("[GraphicsOptimization] Post-processing configured");
     }
 
     public void SetGraphicsQuality(int qualityLevel)
@@ -103,7 +62,6 @@ public class GraphicsOptimization : MonoBehaviour
 
     private void EnablePostProcessing(bool enabled)
     {
-        if (postProcessVolume != null)
-            postProcessVolume.enabled = enabled;
+        enablePostProcessing = enabled;
     }
 }
