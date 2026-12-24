@@ -7,6 +7,9 @@ oncoming vehicles on Pine Valley. Movable roadwork barrels add obstacles.
 Cars, scenery, trackside spectator figures, roads and menus are made from
 procedural meshes and Unity primitives at runtime. The cars are fictional,
 and the spectator figures are stylized rather than photorealistic.
+The asphalt uses the ambientCG Asphalt 001 color map (CC0 1.0); see
+[ambientCG](https://ambientcg.com/view?id=Asphalt001) and its
+[license](https://ambientcg.com/license).
 
 ## Run
 

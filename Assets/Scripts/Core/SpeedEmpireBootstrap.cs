@@ -135,14 +135,14 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         sun.intensity = 1.35f;
         sun.transform.rotation = Quaternion.Euler(38f, -32f, 0f);
 
-        Material asphalt = MakeMaterial(new Color(0.075f, 0.09f, 0.12f));
+        Material asphalt = MakeRoadMaterial();
         Material darkGround = MakeMaterial(new Color(0.055f, 0.095f, 0.12f));
         Material grass = MakeMaterial(new Color(0.055f, 0.21f, 0.17f));
         groundMaterial = darkGround;
         parkMaterial = grass;
         Material white = MakeMaterial(new Color(0.76f, 0.85f, 0.91f));
-        Material red = MakeEmissive(new Color(0.95f, 0.12f, 0.16f), 0.22f);
-        Material lane = MakeEmissive(new Color(0.72f, 0.82f, 0.87f), 0.2f);
+        Material red = MakeMaterial(new Color(0.7f, 0.06f, 0.055f));
+        Material lane = MakeMaterial(new Color(0.78f, 0.78f, 0.72f));
         Material cyanGlow = MakeEmissive(Cyan, 1.4f);
         Material warmGlow = MakeEmissive(new Color(1f, 0.54f, 0.18f), 1.2f);
 
@@ -196,12 +196,12 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             float progress = (i + 0.5f) / markers;
             Vector3 tangent = track.GetForwardAt(progress);
             Vector3 right = Vector3.Cross(Vector3.up, tangent);
-            Vector3 center = track.GetWorldPointAt(progress, 0.18f);
+            Vector3 center = track.GetWorldPointAt(progress, 0.075f);
             Quaternion rotation = Quaternion.LookRotation(tangent);
             CreatePrimitive("Outer rumble strip", PrimitiveType.Cube, center + right * 6f,
-                new Vector3(1.0f, 0.28f, curbLength), rotation, i % 2 == 0 ? red : white, root.transform);
+                new Vector3(1.0f, 0.08f, curbLength), rotation, i % 2 == 0 ? red : white, root.transform);
             CreatePrimitive("Inner rumble strip", PrimitiveType.Cube, center - right * 6f,
-                new Vector3(1.0f, 0.28f, curbLength), rotation, i % 2 == 0 ? white : red, root.transform);
+                new Vector3(1.0f, 0.08f, curbLength), rotation, i % 2 == 0 ? white : red, root.transform);
             CreatePrimitive("Circuit dash", PrimitiveType.Cube, track.GetWorldPointAt(progress, 0.095f),
                 new Vector3(0.22f, 0.025f, curbLength * 0.5f), rotation, lane, root.transform);
         }
@@ -1007,6 +1007,18 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         var material = new Material(shader);
         material.color = color;
         material.SetFloat("_Glossiness", 0.35f);
+        return material;
+    }
+
+    private static Material MakeRoadMaterial()
+    {
+        Shader shader = Resources.Load<Shader>("SpeedEmpireRoad");
+        Texture2D texture = Resources.Load<Texture2D>("Asphalt001_Color");
+        if (shader == null || texture == null)
+            throw new System.InvalidOperationException("The SpeedEmpire road shader or asphalt texture is missing.");
+        var material = new Material(shader);
+        material.mainTexture = texture;
+        material.color = new Color(0.82f, 0.82f, 0.82f);
         return material;
     }
 
