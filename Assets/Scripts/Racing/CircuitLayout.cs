@@ -29,6 +29,7 @@ public sealed class CircuitLayout
                 double dz = z[i] - z[i - 1];
                 distances[i] = distances[i - 1] + Math.Sqrt(dx * dx + dz * dz);
             }
+
         }
     }
 
@@ -48,5 +49,24 @@ public sealed class CircuitLayout
         positionZ = (float)(z[segment] + dz * fraction);
         forwardX = (float)(dx / length);
         forwardZ = (float)(dz / length);
+    }
+}
+
+public static class SpectatorStandPlacement
+{
+    public const float Offset = 14f;
+    public const float Width = 6f;
+    public const float Length = 12f;
+
+    public static float Progress(int index) => index == 0 ? 0.125f : 0.625f;
+
+    public static void GetOutward(float x, float z, float forwardX, float forwardZ,
+        out float outwardX, out float outwardZ)
+    {
+        float rightX = forwardZ;
+        float rightZ = -forwardX;
+        float side = x * rightX + z * rightZ >= 0f ? 1f : -1f;
+        outwardX = side * rightX;
+        outwardZ = side * rightZ;
     }
 }

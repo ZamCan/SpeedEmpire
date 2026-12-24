@@ -4,8 +4,9 @@ SpeedEmpire is a Unity 3D arcade racing prototype. Its included scene builds
 three distinct closed circuits: Neon Harbor, Sunset Ridge and Pine Valley.
 Traffic includes cars, motorcycles on the latter two circuits, and
 oncoming vehicles on Pine Valley. Movable roadwork barrels add obstacles.
-Cars, scenery, roads and menus are made from procedural meshes and Unity
-primitives at runtime.
+Cars, scenery, trackside spectator figures, roads and menus are made from
+procedural meshes and Unity primitives at runtime. The cars are fictional,
+and the spectator figures are stylized rather than photorealistic.
 
 ## Run
 

@@ -65,6 +65,28 @@ internal static class Program
                     - (nextLeftX - leftX) * (rightZ - leftZ);
                 Check(winding > 0, "Road triangles must face upwards and not fold at bends.");
             }
+
+            for (int stand = 0; stand < 2; stand++)
+            {
+                var location = Sample(layout, SpectatorStandPlacement.Progress(stand));
+                SpectatorStandPlacement.GetOutward(location.X, location.Z,
+                    location.ForwardX, location.ForwardZ, out float ox, out float oz);
+                for (int width = 0; width <= 6; width++)
+                for (int length = 0; length <= 12; length++)
+                {
+                    double across = SpectatorStandPlacement.Offset
+                        + (width / 6.0 - 0.5) * SpectatorStandPlacement.Width;
+                    double along = (length / 12.0 - 0.5) * SpectatorStandPlacement.Length;
+                    double x = location.X + ox * across + location.ForwardX * along;
+                    double z = location.Z + oz * across + location.ForwardZ * along;
+                    for (int sample = 0; sample < 512; sample++)
+                    {
+                        var roadPoint = Sample(layout, sample / 512.0);
+                        Check(Distance((float)x, (float)z, roadPoint.X, roadPoint.Z) > 7.5,
+                            "Spectator stands must remain clear of the road and curbs.");
+                    }
+                }
+            }
         }
 
         var harbor = Sample(layouts[0], 0.25);
@@ -73,6 +95,6 @@ internal static class Program
         Check(Distance(harbor.X, harbor.Z, desert.X, desert.Z) > 5, "Desert layout must differ from harbor.");
         Check(Distance(harbor.X, harbor.Z, valley.X, valley.Z) > 5, "Valley layout must differ from harbor.");
         Check(Distance(desert.X, desert.Z, valley.X, valley.Z) > 10, "Desert and valley layouts must differ.");
-        Console.WriteLine("Circuit closure, wrapping, distance sampling, headings and layout differences passed.");
+        Console.WriteLine("Circuit geometry, layout differences and spectator stand clearances passed.");
     }
 }

@@ -60,6 +60,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
     private Material groundMaterial;
     private Material parkMaterial;
     private Light sun;
+    private Transform finishGantry;
     private int selectedLevel;
     private int garageSelection;
     private bool resultShown;
@@ -71,8 +72,8 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         CreateSystems();
         CreateEnvironment();
         CreateRaceCars();
-        CreateInterface();
         SelectLevel(0);
+        CreateInterface();
         gameState.ChangeState(GameStateManager.GameState.MainMenu);
         Time.timeScale = 0f;
     }
@@ -168,6 +169,12 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             MakeMaterial(new Color(0.18f, 0.12f, 0.08f)), scenery[0].transform);
         CreateRuralScenery(scenery[1].transform, true);
         CreateRuralScenery(scenery[2].transform, false);
+        for (int i = 0; i < scenery.Length; i++)
+        {
+            track.SelectLayout(i, LevelNames[i]);
+            CreateSpectatorStands(scenery[i].transform);
+        }
+        track.SelectLayout(0, LevelNames[0]);
         CreateFinishGate(cyanGlow, white);
         CreateCamera();
     }
@@ -216,20 +223,72 @@ public class SpeedEmpireBootstrap : MonoBehaviour
                 position + Vector3.up * 8f + tangent * 0.8f,
                 new Vector3(0.55f, 0.18f, 0.18f), facing, i % 3 == 0 ? amber : cyan, root);
         }
+    }
 
-        for (int i = 0; i < 8; i++)
+    private void CreateSpectatorStands(Transform root)
+    {
+        Material concrete = MakeMaterial(new Color(0.35f, 0.38f, 0.4f));
+        Material railing = MakeMaterial(new Color(0.58f, 0.62f, 0.64f));
+        Material skin = MakeMaterial(new Color(0.68f, 0.46f, 0.34f));
+        Material darkSkin = MakeMaterial(new Color(0.31f, 0.19f, 0.13f));
+        Material trousers = MakeMaterial(new Color(0.08f, 0.1f, 0.15f));
+        Material[] shirts =
         {
-            float z = -32f + i * 9f;
-            CreatePrimitive("Grandstand platform", PrimitiveType.Cube,
-                new Vector3(-8f, 1.2f, z), new Vector3(12f, 1.2f, 5f),
-                Quaternion.identity, white, root);
-            for (int row = 0; row < 3; row++)
+            MakeMaterial(new Color(0.67f, 0.14f, 0.12f)),
+            MakeMaterial(new Color(0.14f, 0.29f, 0.48f)),
+            MakeMaterial(new Color(0.72f, 0.68f, 0.55f)),
+            MakeMaterial(new Color(0.16f, 0.37f, 0.24f))
+        };
+        for (int stand = 0; stand < 2; stand++)
+        {
+            float progress = SpectatorStandPlacement.Progress(stand);
+            Vector3 center = track.GetWorldPointAt(progress);
+            Vector3 forward = track.GetForwardAt(progress);
+            SpectatorStandPlacement.GetOutward(center.x, center.z, forward.x, forward.z,
+                out float outwardX, out float outwardZ);
+            Vector3 outward = new Vector3(outwardX, 0f, outwardZ);
+            Vector3 position = center + outward * SpectatorStandPlacement.Offset;
+            Quaternion rotation = Quaternion.LookRotation(forward);
+            CreatePrimitive("Spectator stand base", PrimitiveType.Cube,
+                position + Vector3.up * 0.6f,
+                new Vector3(SpectatorStandPlacement.Width, 1.2f, SpectatorStandPlacement.Length),
+                rotation, concrete, root);
+            CreatePrimitive("Stand safety rail", PrimitiveType.Cube,
+                position - outward * 2.8f + Vector3.up * 2.1f,
+                new Vector3(0.12f, 0.12f, 12f), rotation, railing, root);
+
+            for (int row = 0; row < 2; row++)
             {
-                CreatePrimitive("Grandstand seat", PrimitiveType.Cube,
-                    new Vector3(-8f, 2.1f + row * 0.72f, z),
-                    new Vector3(11f, 0.25f, 0.4f), Quaternion.identity,
-                    row % 2 == 0 ? cyan : amber, root);
+                for (int seat = 0; seat < 6; seat++)
+                {
+                    Vector3 feet = position + outward * (-1.35f + row * 2.3f)
+                        + forward * (-4.5f + seat * 1.8f) + Vector3.up * 1.2f;
+                    CreateSpectator(root, feet, Quaternion.LookRotation(-outward),
+                        shirts[(seat + row + stand) % shirts.Length],
+                        (seat + row) % 3 == 0 ? darkSkin : skin, trousers);
+                }
             }
+        }
+    }
+
+    private void CreateSpectator(Transform root, Vector3 feet, Quaternion rotation,
+        Material shirt, Material skin, Material trousers)
+    {
+        Vector3 right = rotation * Vector3.right;
+        CreatePrimitive("Spectator torso", PrimitiveType.Cube,
+            feet + Vector3.up * 1.15f, new Vector3(0.48f, 0.65f, 0.26f),
+            rotation, shirt, root);
+        CreatePrimitive("Spectator head", PrimitiveType.Sphere,
+            feet + Vector3.up * 1.68f, new Vector3(0.32f, 0.37f, 0.32f),
+            rotation, skin, root);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            CreatePrimitive("Spectator arm", PrimitiveType.Cube,
+                feet + right * (side * 0.31f) + Vector3.up * 1.12f,
+                new Vector3(0.14f, 0.6f, 0.16f), rotation, shirt, root);
+            CreatePrimitive("Spectator leg", PrimitiveType.Cube,
+                feet + right * (side * 0.13f) + Vector3.up * 0.42f,
+                new Vector3(0.18f, 0.84f, 0.2f), rotation, trousers, root);
         }
     }
 
@@ -346,12 +405,13 @@ public class SpeedEmpireBootstrap : MonoBehaviour
 
     private void CreateFinishGate(Material glow, Material white)
     {
-        CreatePrimitive("Finish gantry left", PrimitiveType.Cube, new Vector3(45.2f, 4.2f, 0f),
-            new Vector3(0.6f, 8f, 0.6f), Quaternion.identity, white, null);
-        CreatePrimitive("Finish gantry right", PrimitiveType.Cube, new Vector3(58.8f, 4.2f, 0f),
-            new Vector3(0.6f, 8f, 0.6f), Quaternion.identity, white, null);
-        CreatePrimitive("Neon finish gantry", PrimitiveType.Cube, new Vector3(52f, 8.1f, 0f),
-            new Vector3(14.2f, 0.65f, 0.8f), Quaternion.identity, glow, null);
+        finishGantry = new GameObject("Finish gantry").transform;
+        CreatePrimitive("Finish gantry left", PrimitiveType.Cube, new Vector3(-6.8f, 4.2f, 0f),
+            new Vector3(0.6f, 8f, 0.6f), Quaternion.identity, white, finishGantry);
+        CreatePrimitive("Finish gantry right", PrimitiveType.Cube, new Vector3(6.8f, 4.2f, 0f),
+            new Vector3(0.6f, 8f, 0.6f), Quaternion.identity, white, finishGantry);
+        CreatePrimitive("Neon finish gantry", PrimitiveType.Cube, new Vector3(0f, 8.1f, 0f),
+            new Vector3(14.2f, 0.65f, 0.8f), Quaternion.identity, glow, finishGantry);
     }
 
     private void CreateCamera()
@@ -500,13 +560,18 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         Material tire = MakeMaterial(new Color(0.018f, 0.02f, 0.025f));
         Material metal = MakeMaterial(new Color(0.35f, 0.45f, 0.5f));
         Material light = MakeEmissive(new Color(0.5f, 0.9f, 1f), 1.6f);
+        Material tailLight = MakeEmissive(new Color(0.8f, 0.025f, 0.015f), 0.8f);
         GameObject root = new GameObject(name);
         CreatePrimitive("Chassis", PrimitiveType.Cube, Vector3.zero,
             new Vector3(2f, 0.5f, 4.3f), Quaternion.identity, bodyMaterial, root.transform, false);
         CreatePrimitive("Front hood", PrimitiveType.Cube, new Vector3(0f, 0.38f, 1.1f),
             new Vector3(1.75f, 0.28f, 1.6f), Quaternion.identity, bodyMaterial, root.transform, false);
         CreatePrimitive("Cockpit", PrimitiveType.Cube, new Vector3(0f, 0.82f, -0.05f),
-            new Vector3(1.38f, 0.65f, 1.75f), Quaternion.identity, glass, root.transform, false);
+            new Vector3(1.38f, 0.50f, 1.5f), Quaternion.identity, glass, root.transform, false);
+        CreatePrimitive("Windshield", PrimitiveType.Cube, new Vector3(0f, 0.7f, 0.82f),
+            new Vector3(1.38f, 0.1f, 0.75f), Quaternion.Euler(25f, 0f, 0f), glass, root.transform);
+        CreatePrimitive("Rear window", PrimitiveType.Cube, new Vector3(0f, 0.7f, -0.92f),
+            new Vector3(1.38f, 0.1f, 0.65f), Quaternion.Euler(-25f, 0f, 0f), glass, root.transform);
         CreatePrimitive("Rear spoiler", PrimitiveType.Cube, new Vector3(0f, 0.82f, -1.8f),
             new Vector3(2.15f, 0.12f, 0.4f), Quaternion.identity, bodyMaterial, root.transform, false);
         CreatePrimitive("Front splitter", PrimitiveType.Cube, new Vector3(0f, -0.02f, 2.05f),
@@ -526,6 +591,10 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             }
             CreatePrimitive("Headlamp", PrimitiveType.Cube, new Vector3(side * 0.64f, 0.17f, 2.04f),
                 new Vector3(0.55f, 0.16f, 0.08f), Quaternion.identity, light, root.transform, false);
+            CreatePrimitive("Tail lamp", PrimitiveType.Cube, new Vector3(side * 0.64f, 0.2f, -2.16f),
+                new Vector3(0.55f, 0.13f, 0.08f), Quaternion.identity, tailLight, root.transform);
+            CreatePrimitive("Side mirror", PrimitiveType.Cube, new Vector3(side * 0.92f, 0.65f, 0.53f),
+                new Vector3(0.3f, 0.14f, 0.25f), Quaternion.identity, metal, root.transform);
         }
 
         var collider = root.AddComponent<BoxCollider>();
@@ -605,7 +674,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             new Vector2(0.5f, 0.84f), new Vector2(0f, 45f), new Vector2(480f, 70f));
         CreateText(menuPanel.transform, "EMPIRE", 96, Cyan, new Vector2(0.5f, 0.74f),
             new Vector2(0.5f, 0.74f), Vector2.zero, new Vector2(800f, 120f));
-        levelText = CreateText(menuPanel.transform, "", 23,
+        levelText = CreateText(menuPanel.transform, LevelNames[selectedLevel], 23,
             new Color(0.64f, 0.78f, 0.87f), new Vector2(0.5f, 0.65f),
             new Vector2(0.5f, 0.65f), Vector2.zero, new Vector2(720f, 45f));
         previousLevelButton = CreateButton(menuPanel.transform, "<", new Vector2(0.25f, 0.65f),
@@ -793,6 +862,8 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         if (gameState.IsPaused()) return;
         selectedLevel = (index % LevelNames.Length + LevelNames.Length) % LevelNames.Length;
         track.SelectLayout(selectedLevel, LevelNames[selectedLevel]);
+        finishGantry.SetPositionAndRotation(track.GetWorldPointAt(0f),
+            Quaternion.LookRotation(track.GetForwardAt(0f)));
         for (int i = 0; i < scenery.Length; i++)
         {
             scenery[i].SetActive(i == selectedLevel);
@@ -975,7 +1046,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         rect.sizeDelta = dimensions ?? (anchorMin == anchorMax ? new Vector2(280f, 48f) : Vector2.zero);
         rect.anchoredPosition = position;
         Text text = textObject.GetComponent<Text>();
-        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         text.text = value;
         text.fontSize = size;
         text.color = color;
