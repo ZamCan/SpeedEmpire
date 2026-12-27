@@ -7,6 +7,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
 {
     private static readonly Color Night = new Color(0.018f, 0.035f, 0.075f);
     private static readonly Color Cyan = new Color(0.10f, 0.91f, 1f);
+    private static readonly Color HarborHaze = new Color(0.12f, 0.18f, 0.29f);
     private static readonly Vector2 PrimaryPedalPosition = new Vector2(-145f, 118f);
     private static readonly Vector2 SecondaryPedalPosition = new Vector2(-325f, 118f);
     private static readonly string[] CarNames =
@@ -68,9 +69,13 @@ public class SpeedEmpireBootstrap : MonoBehaviour
     private readonly RivalDriver[] rivals = new RivalDriver[3];
     private Material groundMaterial;
     private Material parkMaterial;
+    private Material harborWaterMaterial;
+    private Material harborBackdropMaterial;
     private Mesh carBodyMesh;
     private Light sun;
     private Transform finishGantry;
+    private Transform harborFerry;
+    private float ferryPhase = 0.7f;
     private int selectedLevel;
     private int garageSelection;
     private bool resultShown;
@@ -98,6 +103,11 @@ public class SpeedEmpireBootstrap : MonoBehaviour
 
         if (race.IsRaceActive() && !gameState.IsPaused())
         {
+            if (selectedLevel == 0)
+            {
+                ferryPhase = Mathf.Repeat(ferryPhase + Time.deltaTime * (Mathf.PI * 2f / 72f), Mathf.PI * 2f);
+                PositionFerry();
+            }
             int next = race.GetNextCheckpoint();
             string gate = next < TrackManager.CheckpointCount
                 ? "CHECKPOINT " + (next + 1) + " / " + TrackManager.CheckpointCount : "FINISH LINE";
@@ -190,6 +200,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             scenery[i] = new GameObject(LevelNames[i] + " scenery");
         CreateStadiumDetails(cyanGlow, warmGlow, white, scenery[0].transform);
         CreateCity(cyanGlow, warmGlow, scenery[0].transform);
+        CreateWaterfront(white, darkGround, warmGlow, scenery[0].transform);
         CreateTrees(MakeMaterial(new Color(0.06f, 0.30f, 0.21f)),
             MakeMaterial(new Color(0.18f, 0.12f, 0.08f)), scenery[0].transform);
         CreateRuralScenery(scenery[1].transform, true);
@@ -329,6 +340,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             float width = Random.Range(7f, 15f);
             float depth = Random.Range(8f, 17f);
             Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            if (outward.z > 0.94f) continue; // Leave the north quay and ferry visible from the circuit.
             Vector3 position = outward * radius;
             position.y = height * 0.5f - 0.35f;
             Color[] palettes =
@@ -345,6 +357,56 @@ public class SpeedEmpireBootstrap : MonoBehaviour
                 position + Vector3.up * (height * 0.52f), new Vector3(width + 0.8f, 0.7f, depth + 0.8f),
                 building.transform.rotation, i % 3 == 0 ? amber : cyan, root);
         }
+    }
+
+    private void CreateWaterfront(Material paint, Material glass, Material lamp, Transform root)
+    {
+        harborWaterMaterial = MakeMaterial(new Color(0.028f, 0.20f, 0.29f));
+        CreatePrimitive("Harbor basin", PrimitiveType.Cube, new Vector3(0f, -0.31f, 136f),
+            new Vector3(130f, 0.16f, 158f), Quaternion.identity, harborWaterMaterial, root);
+        CreatePrimitive("North quay", PrimitiveType.Cube, new Vector3(0f, 0.08f, 56.8f),
+            new Vector3(130f, 0.76f, 1.4f), Quaternion.identity, glass, root);
+
+        harborFerry = new GameObject("Harbor passenger ferry").transform;
+        harborFerry.SetParent(root, false);
+        for (int side = -1; side <= 1; side += 2)
+            CreatePrimitive("Catamaran hull", PrimitiveType.Sphere, new Vector3(side * 1.8f, 0.2f, 0f),
+                new Vector3(1.8f, 1.6f, 13f), Quaternion.identity, paint, harborFerry);
+        CreatePrimitive("Passenger deck", PrimitiveType.Cube, new Vector3(0f, 1.0f, -0.3f),
+            new Vector3(5.4f, 0.8f, 9.8f), Quaternion.identity, paint, harborFerry);
+        CreatePrimitive("Cabin glazing", PrimitiveType.Cube, new Vector3(0f, 2.05f, -0.5f),
+            new Vector3(4.5f, 1.45f, 6.8f), Quaternion.identity, glass, harborFerry);
+        CreatePrimitive("Canopy", PrimitiveType.Cube, new Vector3(0f, 2.9f, -0.5f),
+            new Vector3(5.4f, 0.28f, 7.8f), Quaternion.identity, paint, harborFerry);
+        CreatePrimitive("Bridge light", PrimitiveType.Sphere, new Vector3(0f, 3.35f, 1.7f),
+            new Vector3(0.36f, 0.6f, 0.36f), Quaternion.identity, lamp, harborFerry);
+        PositionFerry();
+
+        Shader shader = Resources.Load<Shader>("HarborHorizon");
+        Texture2D skyline = Resources.Load<Texture2D>("HarborSkyline");
+        if (shader == null || skyline == null) return;
+        harborBackdropMaterial = new Material(shader) { mainTexture = skyline };
+        harborBackdropMaterial.SetColor("_EdgeColor", HarborHaze);
+        // The 3:2 image covers a single distant view. Its horizon sits near sea level.
+        GameObject horizon = CreatePrimitive("Northern skyline", PrimitiveType.Quad,
+            new Vector3(0f, 33.6f, 475f), new Vector3(840f, 560f, 1f), Quaternion.identity, harborBackdropMaterial, root);
+        Renderer renderer = horizon.GetComponent<Renderer>();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+    }
+
+    private void PositionFerry()
+    {
+        float sine = Mathf.Sin(ferryPhase);
+        float cosine = Mathf.Cos(ferryPhase);
+        harborFerry.SetPositionAndRotation(new Vector3(40f * sine, 0f, 91f + 9f * cosine),
+            Quaternion.LookRotation(new Vector3(40f * cosine, 0f, -9f * sine)));
+    }
+
+    private void OnDestroy()
+    {
+        if (harborBackdropMaterial != null) Destroy(harborBackdropMaterial);
+        if (harborWaterMaterial != null) Destroy(harborWaterMaterial);
     }
 
     private void AddWindows(Transform building, float width, float height, float depth, Material glow)
@@ -1023,7 +1085,7 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         };
         Color[] skyColors =
         {
-            new Color(0.12f, 0.18f, 0.29f), new Color(0.65f, 0.39f, 0.24f),
+            HarborHaze, new Color(0.65f, 0.39f, 0.24f),
             new Color(0.35f, 0.49f, 0.52f)
         };
         groundMaterial.color = groundColors[selectedLevel];

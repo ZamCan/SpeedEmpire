@@ -7,6 +7,8 @@ oncoming vehicles on Pine Valley. Movable roadwork barrels add obstacles.
 Cars, scenery, trackside spectator figures, roads and menus are made from
 procedural meshes and Unity primitives at runtime. The cars are fictional,
 and the spectator figures are stylized rather than photorealistic.
+Neon Harbor opens onto a north quay with a moving passenger ferry. Its distant
+skyline reuses the [original environment artwork from the foundation branch](https://github.com/ZamCan/SpeedEmpire/blob/33651432d8bf594c480c8ce9a5e43f4f3435e3eb/Assets/Resources/Environments/NeonCity.png).
 The fictional sports cars use a tapered procedural body mesh rather than
 a rectangular chassis and their wheels rotate with movement; vehicle physics
 remains arcade-style.
