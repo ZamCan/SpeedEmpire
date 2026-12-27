@@ -1,0 +1,25 @@
+name: Racing checks
+
+on:
+  pull_request:
+    paths:
+      - "Assets/Scripts/**"
+      - "Tests/**"
+      - ".github/workflows/racing-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  racing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Check circuit geometry
+        run: dotnet run --configuration Release --project Tests/CircuitLayoutChecks
+      - name: Check driving, controls and progression
+        run: dotnet run --configuration Release --project Tests/GameplayChecks
