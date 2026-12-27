@@ -16,7 +16,7 @@ namespace SpeedEmpire.Coastal
             float power=throttle<-.15f?(speed>1?(sliding?-4.7f:-16f):speed>-.1f?0:2f):thrust*Math.Max(0,Math.Min(throttle,1))*grip;
             if(boost)power+=8.3f;
             float cap=top*(boost?1.24f:1f)*(.62f+.38f*grip);
-            return power-speed*Math.Abs(speed)*thrust/(cap*cap)-speed*.014f;
+            return power-speed*Math.Abs(speed)*(thrust+(boost?8.3f:0))/(cap*cap)-speed*.014f;
         }
     }
 }

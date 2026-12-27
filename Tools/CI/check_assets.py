@@ -1,6 +1,7 @@
 """Check the actual binary meshes, collision corridors, material references and boot scene."""
 from pathlib import Path
 import json, math, struct, re
+from check_jump import sweep
 root=Path(__file__).resolve().parents[2];assets=root/'Assets';coast=assets/'Resources/Coastal';models=coast/'Models'
 def check_mesh(path):
     with path.open('rb') as f:
@@ -76,6 +77,9 @@ if __name__=='__main__':
             a,b=d['launch'][-1],d['landing'][0];assert a['t']<b['t'] and d['length']*(b['t']-a['t'])>10
             assert a['y']-min(d['launch'][0]['y'],b['y'])>.65
             assert min(v['w'] for v in d['launch'])>2 and d['halfWidth']-d['launch'][0]['w']>4
+            landings=sweep(d,models)
+            assert landings[16][0]=='bypass' and all(hit=='landing' for speed,(hit,_) in landings.items() if speed>=20),landings
+            print('Baked ramp geometry: 12 sampled takeoffs at 20–60 m/s intersect the landing deck; 16 m/s returns to the road.')
         print(d['title'],round(d['length']),'m',len(d['props']),'placements; racing corridor clear')
     def guid(p):return re.search(r'^guid: ([a-f0-9]{32})$',p.read_text(),re.M).group(1)
     scene=(assets/'Scenes/SpeedEmpire.unity').read_text()

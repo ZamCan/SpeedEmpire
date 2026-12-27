@@ -63,17 +63,17 @@ def build(key,title,theme,knots,half,laps):
   for o,e in [(freight[0],main[round(lo*(len(main)-1))]),(freight[-1],main[round(hi*(len(main)-1))])]:o['bank']=e['bank']
   for o in freight:o['y']+=.035
   road(key+'Freight',freight,5.5,True)
-  for label,begin,end,heights in [('Launch',.738,.759,(0,2.65)),('Landing',.778,.815,(1.65,0))]:
+  for label,begin,end,heights in [('Launch',.700,.729,(0,1.82)),('Landing',.7404,.805,(.90,0))]:
    arr=[];m=Mesh()
-   for t in np.linspace(begin,end,16):
-    q,h,r=sample(base,ds,t);s=(t-begin)/(end-begin);offset=half*.53;q+=r*offset
+   for t in np.linspace(begin,end,20):
+    q,h,r=sample(base,ds,t);s=(t-begin)/(end-begin);offset=half*.52+(1-s)*2.0 if label=='Launch' else half*.52;q+=r*offset
     match=main[round(t*(len(main)-1))];y=q[1]+match['bank']*offset+.065+heights[0]*(1-s)+heights[1]*s
-    arr.append(dict(x=round(q[0],3),y=round(y,3),z=round(q[2],3),rx=round(r[0],5),rz=round(r[2],5),bank=0,w=2.85,t=round(t,7)))
+    arr.append(dict(x=round(q[0],3),y=round(y,3),z=round(q[2],3),rx=round(r[0],5),rz=round(r[2],5),bank=0,w=2.85 if label=='Launch' else 3.40,t=round(t,7)))
    for i,(a,b) in enumerate(zip(arr,arr[1:])):
-    ribbon(m,a,b,-2.85,2.85,'Concrete')
+    width=a['w'];ribbon(m,a,b,-width,width,'Concrete')
     for side in [-1,1]:
-     u,v=sorted([side*2.58,side*2.80]);ribbon(m,a,b,u,v,'Stripe' if i%3 else 'Ink',.018)
-     topA=pt(a,side*2.85);topB=pt(b,side*2.85);botA=topA.copy();botB=topB.copy();botA[1]-=max(.05,a['y']-sample(base,ds,a['t'])[0][1]+.2);botB[1]-=max(.05,b['y']-sample(base,ds,b['t'])[0][1]+.2)
+     u,v=sorted([side*(width-.27),side*(width-.05)]);ribbon(m,a,b,u,v,'Stripe' if i%3 else 'Ink',.018)
+     topA=pt(a,side*width);topB=pt(b,side*width);botA=topA.copy();botB=topB.copy();botA[1]-=max(.05,a['y']-sample(base,ds,a['t'])[0][1]+.2);botB[1]-=max(.05,b['y']-sample(base,ds,b['t'])[0][1]+.2)
      m.polygon([topA,topB,botB,botA][::side],'Steel')
    m.write(key+label)
    if label=='Launch':launch=arr
@@ -101,7 +101,7 @@ def build(key,title,theme,knots,half,laps):
    put('QuayRailing',155.8,.26,q[2],90);put('Bollard',158.0,.30,q[2],0,.88)
   for x,z,ang in [(51,-68,17),(39,110,5),(-53,64,-20),(-132,-59,-15)]:put('TransitShed',x,-.22,z,ang)
   for t in [.035,.12,.155,.41,.58,.69,.83,.94]:along(t,-half-5,'QuayLamp')
-  sign(max(.01,lo-.033),-half-2,'SEA WALL  /  FREIGHT');sign(.712,-half-3,'SERVICE RAMP   >')
+  sign(max(.01,lo-.033),-half-2,'SEA WALL  /  FREIGHT');sign(.646,-half-3,'SERVICE RAMP   >')
   sign(.945,-half-2,'FERRY TERMINAL')
  elif theme=='city':
   for t in np.linspace(.06,.98,8):along(t,half+20,'TransitShed',.7)

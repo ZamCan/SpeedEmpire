@@ -81,11 +81,11 @@ namespace SpeedEmpire.Coastal.Editor
                 if(phase==1 && game.Mode==CoastalRaceGame.ScreenMode.Grid){Shot(run+"-grid");phase=2;return;}
                 if(game.Mode==CoastalRaceGame.ScreenMode.Driving && phase>=1 && phase<6)
                 {
-                    var car=game.Player;highest=Mathf.Max(highest,car.Air);
+                    var car=game.Player;var data=game.Stage.Course.Data;highest=Mathf.Max(highest,car.Air);
                     if(car.Road.t>.19f && car.Road.t<.29f && car.Road.freight==(run==1))lineSeen=true;
                     if(phase<=2 && car.Road.t>.18f && car.Road.t<.32f){Shot(run+"-split");phase=3;}
-                    if(phase==3 && car.Road.t>.743f && car.Road.t<.77f){Shot(run+"-ramp");phase=4;}
-                    if(phase==4 && car.Road.t>.794f && car.Road.t<.84f){Shot(run+"-landing");phase=5;}
+                    if(phase==3 && car.Road.t>data.launch[0].t+.008f && car.Road.t<data.landing[0].t){Shot(run+"-ramp");phase=4;}
+                    if(phase==4 && car.Road.t>data.landing[0].t+.008f && car.Road.t<data.landing[data.landing.Length-1].t){Shot(run+"-landing");phase=5;}
                     if(game.Elapsed>235){End(false,"Did not finish in 235 simulated seconds on line "+run);return;}
                 }
                 if(game.Mode==CoastalRaceGame.ScreenMode.Result && phase<6)

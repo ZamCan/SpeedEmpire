@@ -255,7 +255,7 @@ namespace SpeedEmpire.Coastal
             if(note=="" && c.HasFreight)
             {
                 if(p.Road.t>c.ForkStart-.060f && p.Road.t<c.ForkStart+.012f)note="Freight left    /    Sea wall right";
-                else if(p.Road.t>.696f && p.Road.t<.740f)note="Service ramp    ›";
+                else if(c.Data.launch.Length>0 && p.Road.t>c.Data.launch[0].t-.052f && p.Road.t<c.Data.launch[0].t+.003f)note="Service ramp    ›";
             }
             if(note=="" && standstillClock>7 && p.Road.error>p.Road.w)note="Recover to return to the road";
             ui.Telemetry(Practice,Place,field.Length,Mathf.Min(p.Progress.Lap+1,c.Data.laps),c.Data.laps,Elapsed,Mathf.Abs(p.Speed),p.Boost,note,Mode==ScreenMode.Grid?Mathf.CeilToInt(gridTime).ToString():"");

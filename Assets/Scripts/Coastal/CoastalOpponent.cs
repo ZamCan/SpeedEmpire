@@ -16,7 +16,14 @@ namespace SpeedEmpire.Coastal
             bool shortLine=course.HasFreight && (PreferredFreight ?? ((id+car.Progress.Lap)%3!=0));
             float speed=Mathf.Max(0,car.Speed);
             float home=id%2==0?-2.25f:2.25f;
-            if(TakeRamp && road.t>.674f && road.t<.82f)home=course.Data.halfWidth*.53f;
+            var launch=course.Data.launch;var landing=course.Data.landing;
+            if(TakeRamp && launch!=null && launch.Length>1 && road.t>launch[0].t-.055f && road.t<landing[landing.Length-1].t)
+            {
+                float arrival=road.t+Mathf.Clamp(8+speed*.49f,9,27)/course.Data.length;
+                float along=Mathf.InverseLerp(launch[0].t,launch[launch.Length-1].t,arrival);
+                var ramp=launch[Mathf.RoundToInt(along*(launch.Length-1))];var centre=course.Sample(ramp.t);
+                home=(ramp.x-centre.x)*centre.rx+(ramp.z-centre.z)*centre.rz;
+            }
             float wish=home;bool boxed=false;
             decision-=dt;
             if(decision>0)wish=lane;
