@@ -85,7 +85,7 @@ namespace SpeedEmpire.Coastal
             {
                 var branch=ProjectLane(Data.freight,x,z,true,ref branchHint);
                 // Retain the chosen line while both surfaces overlap at a junction.
-                if(branch.error+(preferred?-.75f:.75f)<best.error) best=branch;
+                if(branch.error+(preferred?-.75f: 0.75f)<best.error) best=branch;
             }
             return best;
         }
@@ -118,10 +118,10 @@ namespace SpeedEmpire.Coastal
         public float SafeT {get;private set;}
         public bool SafeFreight {get;private set;}
         public bool Finished => FinishTick>=0;
-        float previous;
+        float previous;bool beforeStart;
         public void Start(float gridT)
         {
-            previous=gridT;Distance=gridT;Lap=Gate=0;FinishTick=-1;SafeT=gridT;SafeFreight=false;
+            previous=gridT;beforeStart=gridT>.90f;Distance=beforeStart?gridT-1:gridT;Lap=Gate=0;FinishTick=-1;SafeT=gridT;SafeFreight=false;
         }
         public bool Step(CoastalCourse course,RoadSample road,bool onRoad,bool grounded,float maxTravel,int tick,int laps)
         {
@@ -134,6 +134,7 @@ namespace SpeedEmpire.Coastal
             {
                 var gates=course.Data.gates;
                 if(Gate<gates.Length && old<gates[Gate] && road.t>=gates[Gate])Gate++;
+                if(old>.82f && road.t<.18f)beforeStart=false;
                 if(old>.82f && road.t<.18f && Gate==gates.Length)
                 {
                     Gate=0;Lap++;
@@ -146,9 +147,19 @@ namespace SpeedEmpire.Coastal
             if(Gate==0 && road.t>.9f)fraction=0;
             if(Gate==course.Data.gates.Length && road.t<.1f)fraction=1;
             Distance=Finished?Lap:Lap+Math.Max(low,Math.Min(high,fraction));
+            if(beforeStart && Gate==0 && road.t>.90f)
+            {
+                Distance=road.t-1;
+                if(grounded && delta>=0 && Math.Abs(road.side)<road.w-.75f){SafeT=road.t;SafeFreight=false;}
+            }
             if(grounded && Math.Abs(road.side)<road.w-.75f && delta>=0 && road.t>=low && road.t<=high)
             {SafeT=road.t;SafeFreight=road.freight;}
             return true;
+        }
+        public void RememberCruiseRoad(RoadSample road,bool grounded)
+        {
+            if(!grounded || road.error>road.w-.75f)return;
+            previous=SafeT=road.t;SafeFreight=road.freight;
         }
         public void Recover() {previous=SafeT;}
         public static bool Ahead(RunProgress a,RunProgress b)

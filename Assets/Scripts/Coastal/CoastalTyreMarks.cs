@@ -14,7 +14,7 @@ namespace SpeedEmpire.Coastal
             {
                 rubber[i]=Make("Tyre mark",.195f,2.8f,new Color(.073f,.071f,.069f,.53f),true);
                 jets[i]=Make("Boost plume",.145f,.102f,new Color(.92f,.58f,.19f,.74f),false);
-                jets[i].transform.localPosition=new Vector3(i==0?-.64f:.64f,.36f,-1.89f);
+                jets[i].transform.localPosition=new Vector3(i==0?-.64f: 0.64f,.36f,-1.89f);
             }
         }
         TrailRenderer Make(string label,float width,float seconds,Color tint,bool flat)
@@ -22,7 +22,7 @@ namespace SpeedEmpire.Coastal
             var o=new GameObject(label);o.transform.SetParent(transform,false);
             var line=o.AddComponent<TrailRenderer>();line.sharedMaterial=material;line.time=seconds;
             line.startWidth=width;line.endWidth=flat?width*.94f:0;line.startColor=tint;
-            line.endColor=new Color(tint.r,tint.g,tint.b,0);line.minVertexDistance=flat?.22f:.08f;
+            line.endColor=new Color(tint.r,tint.g,tint.b,0);line.minVertexDistance=flat? 0.22f: 0.08f;
             line.shadowCastingMode=ShadowCastingMode.Off;line.receiveShadows=false;line.emitting=false;
             if(flat)line.alignment=LineAlignment.TransformZ;
             return line;

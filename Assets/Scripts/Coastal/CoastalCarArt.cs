@@ -46,7 +46,7 @@ namespace SpeedEmpire.Coastal
                     if(lod==0)
                     {
                         var pivot=a.knuckles[i]=Child("Steering pivot",a.transform);
-                        pivot.localPosition=new Vector3(right?.975f:-.975f,.384f,i<2?1.486f:-1.31f);
+                        pivot.localPosition=new Vector3(right? 0.975f:-.975f,.384f,i<2?1.486f:-1.31f);
                         a.wheels[i]=Child("Axle",pivot);
                     }
                     var wheel=CoastalStage.Model(lod==0?"Wheel":"WheelFar",a.wheels[i]);
@@ -71,7 +71,7 @@ namespace SpeedEmpire.Coastal
             brakes=braking;
             for(int i=0;i<bodies.Count;i++)if(lampSlots[i]>=0)
             {
-                block.Clear();block.SetColor("_EmissionColor",new Color(1,.025f,.008f)*(braking?2.6f:.56f));bodies[i].SetPropertyBlock(block,lampSlots[i]);
+                block.Clear();block.SetColor("_EmissionColor",new Color(1,.025f,.008f)*(braking?2.6f: 0.56f));bodies[i].SetPropertyBlock(block,lampSlots[i]);
             }
         }
     }

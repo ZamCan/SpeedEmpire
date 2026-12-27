@@ -40,7 +40,7 @@ namespace SpeedEmpire.Coastal
             var guide=CoastalDrivingLine.Aim(course,road,pos.x,pos.z,forward.x,forward.z,speed,lane,shortLine,id);
             float turn=guide.Turn,limit=guide.Limit,bend=guide.Bend;
             if(boxed)limit=Mathf.Min(limit,Mathf.Max(7,speed-4));
-            float throttle=speed>limit+1?-1:speed<limit?1:.2f;
+            float throttle=speed>limit+1?-1:speed<limit?1: 0.2f;
             car.Drive(throttle,turn,bend<8 && !boxed && speed>21 && car.Boost>.70f,dt);
         }
     }

@@ -22,6 +22,9 @@ namespace SpeedEmpire.Coastal
         public Transform Ferry {get;private set;}
         public Transform Spreader {get;private set;}
         Material sky,water;
+        readonly Renderer[] signals=new Renderer[3];
+        readonly MaterialPropertyBlock signalColor=new MaterialPropertyBlock();
+        int lastSignal=-99;
         float harborClock;
         readonly List<CoastalWalker> walkers=new List<CoastalWalker>();
         static readonly Color Sunlight=new Color(1f,.85f,.69f);
@@ -73,7 +76,8 @@ namespace SpeedEmpire.Coastal
             if(editorPreview) Root.gameObject.hideFlags=HideFlags.DontSaveInEditor|HideFlags.DontSaveInBuild;
             CreateLight();
             bool port=Course.Data.theme=="port" || Course.Data.theme=="city";
-            Box("Terrain",new Vector3(0,-.68f,0),new Vector3(1400,.8f,1400),Course.Data.ground,true,Terrain);
+            if(port)Box("Quayside land",new Vector3(-271,-.68f,0),new Vector3(858,.8f,1400),Course.Data.ground,true,Terrain);
+            else Box("Terrain",new Vector3(0,-.68f,0),new Vector3(1400,.8f,1400),Course.Data.ground,true,Terrain);
             if(!port)
             {
                 var landscape=Model(key+"Landscape",Root);landscape.layer=Terrain;
@@ -204,11 +208,31 @@ namespace SpeedEmpire.Coastal
         void PaintFinish()
         {
             var s=Course.Sample(0);var rot=Facing(s);float col=2*s.w/12;
+            var arch=Model("TimingGantry",Root);arch.transform.SetPositionAndRotation(Position(s),rot);
+            arch.transform.localScale=new Vector3(s.w/7.5f,1,1);
+            foreach(float side in new[]{-1f,1f})Bound(arch,new Vector3(side*8.65f,2.8f,0),new Vector3(.42f,5.6f,.85f));
+            for(int i=0;i<signals.Length;i++)
+            {
+                var lamp=Model("StartLamp",arch.transform);lamp.transform.localPosition=new Vector3((i-1)*.84f,5.31f,-.43f);
+                signals[i]=lamp.GetComponent<Renderer>();
+            }
+            lastSignal=-99;SetStartLights(-1);
             for(int i=0;i<12;i++)for(int row=0;row<2;row++)
             {
                 float lateral=-s.w+(i+.5f)*col;
                 var p=Position(s,lateral,.045f)+rot*Vector3.forward*((row-.5f)*.7f);
                 Box("Timing stripe",p,new Vector3(col,.025f,.7f),(i+row)%2==0?"Bone":"Ink",false).transform.rotation=rot;
+            }
+        }
+        public void SetStartLights(int count)
+        {
+            if(lastSignal==count)return;lastSignal=count;
+            for(int i=0;i<signals.Length;i++)
+            {
+                if(signals[i]==null)continue;
+                Color c=count==0?new Color(.22f,.92f,.51f):count>0 && i<=3-count?new Color(1f,.46f,.13f):new Color(.13f,.15f,.15f);
+                signalColor.SetColor("_Color",c);signalColor.SetColor("_EmissionColor",count==0 || (count>0 && i<=3-count)?c*1.7f:Color.black);
+                signals[i].SetPropertyBlock(signalColor);
             }
         }
         public void AnimateHarbor(float dt,float playerT)
@@ -222,6 +246,8 @@ namespace SpeedEmpire.Coastal
                 var p=Spreader.position;p.y=Mathf.MoveTowards(p.y,6.3f+7.8f*Mathf.SmoothStep(0,1,approaching),dt*3.7f);Spreader.position=p;
             }
         }
+        public bool InBasin(Vector3 p)=>(Course.Data.theme=="port" || Course.Data.theme=="city")
+            && p.x>159.25f && p.y<.65f && Mathf.Abs(p.z)<550;
         public static Vector3 Position(RoadSample s,float lane=0,float lift=0)=>new Vector3(s.x+s.rx*lane,s.y+s.bank*lane+lift,s.z+s.rz*lane);
         public static Quaternion Facing(RoadSample s)=>Quaternion.LookRotation(new Vector3(s.ForwardX,0,s.ForwardZ));
     }

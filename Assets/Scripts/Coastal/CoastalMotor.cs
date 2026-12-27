@@ -30,13 +30,25 @@ namespace SpeedEmpire.Coastal
             var node=new GameObject(index==0?"Player":"Rival "+index);node.transform.SetParent(parent,false);
             var m=node.AddComponent<CoastalMotor>();m.Index=index;m.Body=node.GetComponent<Rigidbody>();
             m.Body.mass=1200;m.Body.centerOfMass=new Vector3(0,.22f,.04f);
-            m.Body.interpolation=RigidbodyInterpolation.Interpolate;m.Body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+            m.Body.interpolation=RigidbodyInterpolation.Interpolate;m.Body.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
             m.Body.angularDrag=1.9f;m.Body.maxAngularVelocity=4;m.Body.isKinematic=true;
             var c=node.AddComponent<BoxCollider>();c.center=new Vector3(0,.61f,.07f);c.size=new Vector3(1.94f,.60f,4.13f);
             m.art=CoastalCarArt.Create(node.transform,car,0);
             if(index==0){m.marks=node.AddComponent<CoastalTyreMarks>();m.marks.Initialize();}
             m.top=CoastalHandling.TopSpeed(car,level);m.thrust=CoastalHandling.Thrust(car,level);
             return m;
+        }
+        public void SetStationary(bool stationary)
+        {
+            if(stationary)
+            {
+                if(!Body.isKinematic){Body.velocity=Vector3.zero;Body.angularVelocity=Vector3.zero;}
+                Body.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;Body.isKinematic=true;
+            }
+            else
+            {
+                Body.isKinematic=false;Body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+            }
         }
         public void Place(CoastalCourse course,float t,float lane,bool branch)
         {
@@ -87,10 +99,10 @@ namespace SpeedEmpire.Coastal
             if(Boost<.01f)boostLock=.4f;
             boostLock=Mathf.Max(0,boostLock-dt);
             Boosting=boost && !brake && Boost>.005f && boostLock<=0 && speed>3;
-            Boost=Mathf.Clamp01(Boost+(Boosting?-.235f:(Grounded && !boost?.033f:0))*dt);
+            Boost=Mathf.Clamp01(Boost+(Boosting?-.235f:(Grounded && !boost? 0.033f:0))*dt);
             if(Grounded)
             {
-                float terrain=Road.error>Road.w+1?.52f:1f;
+                float terrain=Road.error>Road.w+1? 0.52f:1f;
                 float power=CoastalHandling.Acceleration(speed,throttle,terrain,Drifting,Boosting,top,thrust);
                 Body.AddForce(forward*power-side*Mathf.Clamp(lat*(Drifting?2.05f:6.8f),-22,22),ForceMode.Acceleration);
                 float yaw=CoastalHandling.YawRate(Steer,speed,top,Drifting);
@@ -100,11 +112,11 @@ namespace SpeedEmpire.Coastal
             marks?.Boost(Boosting);
             art.Animate(speed,Steer,Steer*Mathf.Min(3.8f,Mathf.Abs(speed)*.15f),brake,dt);
         }
-        public bool NeedsRecovery(float dt,bool rival)
+        public bool NeedsRecovery(float dt,bool rival,bool cruise,bool basin)
         {
-            offRoad=Road.error>Road.w+8 || Vector3.Dot(transform.up,Vector3.up)<.28f?offRoad+dt:0;
+            offRoad=(!cruise && Road.error>Road.w+8) || Vector3.Dot(transform.up,Vector3.up)<.28f?offRoad+dt:0;
             stall=rival && Mathf.Abs(Speed)<1.5f?stall+dt:0;
-            return offRoad>2.2f || stall>3.8f || Body.position.y< -2f;
+            return basin || offRoad>2.2f || stall>3.8f || Body.position.y< -2f;
         }
         public void Recover(CoastalCourse course)
         {

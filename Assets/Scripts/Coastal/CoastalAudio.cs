@@ -46,7 +46,7 @@ namespace SpeedEmpire.Coastal
             float rpm=.84f+(speed-next*8.5f)*.095f+next*.11f;
             motor.pitch=Mathf.Lerp(motor.pitch,rpm,1-Mathf.Exp(-9*dt));
             motor.volume=Mathf.MoveTowards(motor.volume,running?fx*(.19f+speed*.0045f):0,dt*2);
-            tyre.volume=running && car!=null && car.Grounded?fx*(car.Drifting?.78f:Mathf.Min(.26f,speed*.006f)):0;
+            tyre.volume=running && car!=null && car.Grounded?fx*(car.Drifting? 0.78f:Mathf.Min(.26f,speed*.006f)):0;
             events.volume=fx;
             if(!running || car==null){wasBoost=false;gear=0;return;}
             if(next>gear)events.PlayOneShot(shift);gear=next;

@@ -1,4 +1,4 @@
-"""Render the checked-in course meshes from the driving camera, using Blender Cycles."""
+"""Stage the checked-in Harbor Shift meshes in Blender for close, chase and aerial asset inspection."""
 import bpy, math, json, sys
 from pathlib import Path
 from mathutils import Vector
@@ -46,6 +46,9 @@ def vehicle(t,lane=0,body='Coupe'):
 def point(t):return min(data['main'],key=lambda p:abs(p['t']-t))
 for nm in ['Road','RoadPaint','Freight','FreightPaint','Launch','Landing','Aprons','ApronPaint']:place('HarborShift'+nm)
 box('Port ground',0,-.68,0,1400,.8,1400,'Earth');box('Sea',391,-.2,0,466,.15,1100,'Water');box('Quay coping',157,-.03,15,2,.9,485,'Concrete')
+start=point(0);yaw=math.degrees(math.atan2(-start['rz'],start['rx']))
+arch=place('TimingGantry',start['x'],start['y'],start['z'],yaw)
+for i in range(3):place('StartLamp',(i-1)*.84,5.31,-.43,parent=arch)
 for p in data['props']:place(p['model'],p['x'],p['y'],p['z'],p['yaw'],p['scale'])
 place('PassengerFerry',181,0,45,8)
 def sign(p):
@@ -69,6 +72,7 @@ def shot(name,eye,target,lens):
 p=point(.039);f=Vector((-p['rz'],p['rx'],0));r=Vector((p['rx'],p['rz'],0));c=car.location
 gridcars=[vehicle(.05,-2.1), vehicle(.056,2.2),vehicle(.066,-1.25)]
 for idx,rr in enumerate(gridcars):
+    place(['NightfallTouring','VortexAero','AfterburnTrack'][idx],parent=rr)
     for body in rr.children:
         if body.name.startswith('Coupe'):
             body.data=body.data.copy()

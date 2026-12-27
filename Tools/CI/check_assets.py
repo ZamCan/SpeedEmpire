@@ -17,6 +17,10 @@ def check_mesh(path):
         for n,a,b,c,m in struct.iter_unpack('<BiiiB',f.read()):
             assert n==3 and 0<=min(a,b,c)<=max(a,b,c)<nv and m<len(slots),path
             areas.append(m)
+            if (path.stem.endswith(('Road','Freight')) and slots[m]=='Asphalt') or (path.stem.endswith(('Launch','Landing')) and slots[m]=='Concrete'):
+                va,vb,vc=(vertices[i] for i in (a,b,c))
+                normal_y=(vb[2]-va[2])*(vc[0]-va[0])-(vb[0]-va[0])*(vc[2]-va[2])
+                assert normal_y>0 and va[4]>.75,(path,'Road face must receive wheel rays from above')
         assert len(areas)==nf and all(math.isfinite(s) for v in vertices for s in v),path
         return nv,nf
 def corridor(d):
@@ -56,6 +60,7 @@ def check_terrain(d):
 if __name__=='__main__':
     sizes={p.stem:check_mesh(p) for p in models.glob('*.ply')}
     for k in ('Coupe','Wheel'):assert sizes[k+'Far'][1]<sizes[k][1]
+    for k in ('TimingGantry','StartLamp'):assert k in sizes
     for k in ('NightfallTouring','VortexAero','AfterburnTrack','PhantomTail','WalkerTorso','WalkerArm','WalkerLeg'):assert k in sizes
     for p in sorted((coast/'Courses').glob('*.json')):
         d=json.loads(p.read_text());main=d['main']

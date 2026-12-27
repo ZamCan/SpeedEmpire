@@ -17,8 +17,9 @@ Open the repository root in Unity **2022.3.62f1**, then open **Assets/Scenes/Spe
 | Boost | Hold Space | Hold Boost |
 | Return to the road | R | Recover |
 | Pause / resume | Escape | Pause / Resume |
+| Park in Free Drive and look around | P, then drag or press Q/E | Park, then drag the open view |
 
-Race earnings and local engine upgrades use the existing player profile. Garage shows ownership, tuning level, cost and currency. Settings persist the throttle mode, handedness, camera, frame-rate target and two audio levels. Free Drive uses automatic throttle. Race results report place, time and credits and have a one-tap retry.
+Race earnings and local engine upgrades use the existing player profile. Garage shows ownership, tuning level, cost and currency. Settings persist the throttle mode, handedness, camera, frame-rate target and two audio levels. Free Drive uses automatic throttle and lets you pull off the road to park at the ferry terminal. Race results report place, time and credits and have a one-tap retry.
 
 ## Inspect the assets
 

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace SpeedEmpire.Coastal
 {
@@ -12,6 +13,9 @@ namespace SpeedEmpire.Coastal
         public enum ScreenMode { Home,Garage,Settings,Credits,Grid,Driving,Paused,Result }
         public ScreenMode Mode {get;private set;}
         public bool Practice {get;private set;}
+        public bool Parked {get;private set;}
+        float orbit,hudClock;
+        Vector2 dragAt;bool dragging;
         public bool Auto {get;private set;}
         public bool Left {get;private set;}
         public bool Steady {get;private set;}
@@ -58,7 +62,7 @@ namespace SpeedEmpire.Coastal
             QualitySettings.vSyncCount=0;Application.targetFrameRate=Low?30:60;
             QualitySettings.shadowDistance=Low?42:108;QualitySettings.shadowCascades=Low?0:2;
             QualitySettings.shadows=Low?ShadowQuality.HardOnly:ShadowQuality.All;
-            QualitySettings.lodBias=Low?.70f:1.15f;
+            QualitySettings.lodBias=Low? 0.70f:1.15f;
             if(Stage.Sun!=null)Stage.Sun.shadows=Low?LightShadows.Hard:LightShadows.Soft;
             sound.SetLevels(EffectsPercent/100f,MusicPercent/100f*.52f);
         }
@@ -76,7 +80,7 @@ namespace SpeedEmpire.Coastal
         public void Home()
         {
             AudioListener.pause=false;Time.timeScale=1;Mode=ScreenMode.Home;ClearActors();EnsureCourse();
-            garageCar=Profile.GetPlayerData().selectedCar;ShowCar(garageCar);ui.Menu();
+            Stage.SetStartLights(-1);garageCar=Profile.GetPlayerData().selectedCar;ShowCar(garageCar);ui.Menu();
         }
         void ShowCar(int id)
         {
@@ -108,20 +112,20 @@ namespace SpeedEmpire.Coastal
         }
         public void Begin(bool practice)
         {
-            AudioListener.pause=false;Time.timeScale=1;Practice=practice;ClearActors();EnsureCourse();
+            AudioListener.pause=false;Time.timeScale=1;Practice=practice;Parked=dragging=false;orbit=hudClock=0;ClearActors();EnsureCourse();
             field=new CoastalMotor[practice?1:4];ai=new CoastalOpponent[field.Length];rejected=new float[field.Length];var course=Stage.Course;
             int id=Profile.GetPlayerData().selectedCar;
             for(int i=0;i<field.Length;i++)
             {
                 var car=field[i]=CoastalMotor.Create(actors,i==0?id:i,i==0?Profile.EngineLevel(id):0,i);
-                float t=.018f+(i/2*7.0f)/course.Data.length;
+                float t=practice? 0.018f:1-(14f-i/2*7f)/course.Data.length;
                 car.Place(course,t,practice?0:(i%2==0?-2.1f:2.1f),false);car.Progress.Start(t);
                 if(i>0)ai[i]=new CoastalOpponent(i);
             }
             if(course.Data.theme=="valley")CreateTraffic();
             input.SetAutoThrottle(practice || Auto);
             Elapsed=splitAt=gridTime=cueTime=standstillClock=0;lastGate=lastLap=tick=0;lastProgressCheck=Player.Progress.Distance;
-            gridTime=practice?0:3;Place=1;cue="";Mode=practice?ScreenMode.Driving:ScreenMode.Grid;
+            gridTime=practice?0:3;Stage.SetStartLights(practice?-1:3);Place=practice?1:3;cue="";Mode=practice?ScreenMode.Driving:ScreenMode.Grid;
             Physics.SyncTransforms();if(practice)ReleaseGrid();
             ui.Driving(practice);ChaseCamera(1,true);UpdateHud();
         }
@@ -131,7 +135,7 @@ namespace SpeedEmpire.Coastal
             for(int i=0;i<traffic.Length;i++)
             {
                 var t=new GameObject("Oncoming local traffic");t.transform.SetParent(actors,false);
-                var b=traffic[i]=t.AddComponent<Rigidbody>();b.isKinematic=true;b.interpolation=RigidbodyInterpolation.Interpolate;
+                var b=traffic[i]=t.AddComponent<Rigidbody>();b.isKinematic=true;b.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;b.interpolation=RigidbodyInterpolation.Interpolate;
                 var col=t.AddComponent<BoxCollider>();col.center=new Vector3(0,.60f,0);col.size=new Vector3(1.93f,.72f,4);
                 CoastalCarArt.Create(t.transform,2+i,0);
                 var s=Stage.Course.Sample(trafficT[i]);b.position=CoastalStage.Position(s,3.3f,.04f);b.rotation=CoastalStage.Facing(s)*Quaternion.Euler(0,180,0);
@@ -147,7 +151,7 @@ namespace SpeedEmpire.Coastal
                 traffic[i].MoveRotation(CoastalStage.Facing(s)*Quaternion.Euler(0,180,0));
             }
         }
-        void ReleaseGrid(){foreach(var car in field)car.Body.isKinematic=false;Mode=ScreenMode.Driving;}
+        void ReleaseGrid(){foreach(var car in field)car.SetStationary(false);Mode=ScreenMode.Driving;}
         public void Retry()=>Begin(Practice);
         public void Pause()
         {
@@ -165,7 +169,15 @@ namespace SpeedEmpire.Coastal
         public void ResetPlayer()
         {
             if(Mode!=ScreenMode.Driving || Player==null)return;
+            if(Parked){TogglePark();}
             Player.Recover(Stage.Course);Physics.SyncTransforms();ChaseCamera(1,true);Cue("Back on course");
+        }
+        public void TogglePark()
+        {
+            if(!Practice || Mode!=ScreenMode.Driving)return;
+            Parked=!Parked;dragging=false;orbit=0;
+            if(!Parked){Player.SetStationary(false);ChaseCamera(1,true);}
+            ui.Driving(true);UpdateHud();
         }
         void Cue(string words){cue=words;cueTime=2.35f;}
         void FixedUpdate()
@@ -176,10 +188,18 @@ namespace SpeedEmpire.Coastal
             foreach(var car in field)car.Locate(course);
             foreach(var car in field)
             {
-                if(car.NeedsRecovery(dt,car.Index>0))
+                if(car.NeedsRecovery(dt,car.Index>0,Practice,Stage.InBasin(car.Body.position)))
                 {if(car.Index==0)ResetPlayer();else car.Recover(course);continue;}
                 var road=car.Road;
                 bool valid=road.error<=road.w+1.1f && car.Body.position.y>=road.y-1.1f;
+                if(Practice)
+                {
+                    car.Progress.RememberCruiseRoad(road,valid && car.Grounded);
+                    if(Parked && car.Grounded && Mathf.Abs(car.Speed)<1.15f && !car.Body.isKinematic)
+                        car.SetStationary(true);
+                    if(!car.Body.isKinematic)car.Drive(Parked?-1:input.GetAcceleration(),Parked?0:input.GetSteering(),!Parked && input.GetNitroInput(),dt);
+                    continue;
+                }
                 bool accepted=car.Progress.Step(course,road,valid,car.Grounded,Mathf.Max(2.0f,car.Body.velocity.magnitude*dt*1.8f),tick,Practice?0:course.Data.laps);
                 // After a prolonged off-course cut, put the car back on its last earned sector.
                 int slot=car.Index;
@@ -196,7 +216,7 @@ namespace SpeedEmpire.Coastal
             if(Player.Progress.Finished)
             {
                 Mode=ScreenMode.Result;int reward=Profile.RecordRaceFinish(325+(field.Length-Place)*225,Place==1);
-                foreach(var car in field){car.Body.velocity=car.Body.angularVelocity=Vector3.zero;car.Body.isKinematic=true;}
+                foreach(var car in field)car.SetStationary(true);
                 ui.Result(Place,field.Length,Elapsed,reward);return;
             }
             if(!Practice && (Player.Progress.Gate!=lastGate || Player.Progress.Lap!=lastLap))
@@ -211,14 +231,16 @@ namespace SpeedEmpire.Coastal
             if(Input.GetKeyDown(KeyCode.Escape))
             {if(Mode==ScreenMode.Paused)Resume();else if(Mode==ScreenMode.Credits)OpenSettings();else if(Mode==ScreenMode.Garage || Mode==ScreenMode.Settings || Mode==ScreenMode.Result)Home();else Pause();}
             if(Input.GetKeyDown(KeyCode.R))ResetPlayer();
+            if(Input.GetKeyDown(KeyCode.P))TogglePark();
             float dt=Time.deltaTime;
             if(Mode==ScreenMode.Grid)
             {
-                gridTime-=dt;
+                gridTime-=dt;Stage.SetStartLights(Mathf.Max(0,Mathf.CeilToInt(gridTime)));
                 if(gridTime<=0){ReleaseGrid();Cue("Go");}
             }
             if(Mode==ScreenMode.Home || Mode==ScreenMode.Garage || Mode==ScreenMode.Settings)menuTime+=dt;
-            if(Mode==ScreenMode.Driving || Mode==ScreenMode.Grid){cueTime=Mathf.Max(0,cueTime-dt);UpdateHud();}
+            if(Mode==ScreenMode.Driving || Mode==ScreenMode.Grid){cueTime=Mathf.Max(0,cueTime-dt);hudClock-=dt;if(hudClock<=0){UpdateHud();hudClock=.085f;}}
+            if(Mode==ScreenMode.Driving && Elapsed>1.2f)Stage.SetStartLights(-1);
             if(Mode!=ScreenMode.Paused)Stage.AnimateHarbor(dt,Player==null?0:Player.Road.t);
             sound.Tick(Player,Mode==ScreenMode.Driving,Time.unscaledDeltaTime);
         }
@@ -226,6 +248,7 @@ namespace SpeedEmpire.Coastal
         {
             var p=Player;if(p==null)return;
             var c=Stage.Course;string note=cueTime>0?cue:"";
+            if(Parked)note=p.Body.isKinematic?"Parked   •   Drag to look around":"Parking";
             if(note=="" && !Application.isMobilePlatform && !Practice && Elapsed<6 && Mathf.Abs(p.Speed)<4)note="W accelerates   •   A / D steer";
             if(note=="" && p.Drifting)note="Drifting";
             if(note=="" && p.Air>.19f)note="Airborne";
@@ -244,12 +267,36 @@ namespace SpeedEmpire.Coastal
         void LateUpdate()
         {
             if(Mode==ScreenMode.Home || Mode==ScreenMode.Garage || Mode==ScreenMode.Settings)MenuCamera();
+            else if(Mode==ScreenMode.Driving && Parked && Player.Body.isKinematic)ParkCamera();
             else if(Mode==ScreenMode.Driving || Mode==ScreenMode.Grid)ChaseCamera(Time.deltaTime,false);
+        }
+        void ParkCamera()
+        {
+            bool held;Vector2 pointer;
+            if(Input.touchCount>0)
+            {
+                var t=Input.GetTouch(0);held=t.phase!=TouchPhase.Ended && t.phase!=TouchPhase.Canceled
+                    && (EventSystem.current==null || !EventSystem.current.IsPointerOverGameObject(t.fingerId));pointer=t.position;
+            }
+            else
+            {
+                held=Input.GetMouseButton(0) && (EventSystem.current==null || !EventSystem.current.IsPointerOverGameObject());
+                pointer=Input.mousePosition;
+            }
+            if(held && dragging)orbit+=(pointer.x-dragAt.x)*220f/Mathf.Max(1,Screen.width);
+            dragging=held;dragAt=pointer;
+            orbit+=((Input.GetKey(KeyCode.E)?1:0)-(Input.GetKey(KeyCode.Q)?1:0))*65f*Time.deltaTime;
+            var focus=Player.transform.position+Vector3.up*.75f;
+            var arm=Quaternion.Euler(0,orbit,0)*Player.transform.TransformDirection(new Vector3(0,1.62f,-6.3f));
+            if(Physics.SphereCast(focus,.2f,arm.normalized,out var hit,arm.magnitude,(1<<CoastalStage.Obstacle)|CoastalStage.GroundMask,QueryTriggerInteraction.Ignore))
+                arm=arm.normalized*Mathf.Max(1,hit.distance-.10f);
+            var camera=RaceCamera.transform;camera.position=Vector3.Lerp(camera.position,focus+arm,1-Mathf.Exp(-9*Time.deltaTime));
+            camera.rotation=Quaternion.LookRotation(focus-camera.position,Vector3.up);RaceCamera.fieldOfView=50;
         }
         void MenuCamera()
         {
             if(display==null)return;
-            var t=display.transform;float phase=Steady?0:.13f*Mathf.Sin(menuTime*.19f);
+            var t=display.transform;float phase=Steady?0: 0.13f*Mathf.Sin(menuTime*.19f);
             Vector3 eye=t.TransformPoint(new Vector3(5.3f+phase,1.85f,5.55f));
             var subject=t.position+Vector3.up*.75f;
             var rot=Quaternion.LookRotation(subject-eye,Vector3.up);

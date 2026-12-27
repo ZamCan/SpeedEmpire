@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 namespace SpeedEmpire.Coastal.Editor
 {
     // Standard binary PLY with per-face material IDs. Imported objects are ordinary reusable Unity meshes.
-    [ScriptedImporter(1, "ply")]
+    [ScriptedImporter(2, "ply")]
     public sealed class CoastalModelImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -18,24 +18,18 @@ namespace SpeedEmpire.Coastal.Editor
             using var reader = new BinaryReader(File.OpenRead(ctx.assetPath));
             int vertexCount = 0, faceCount = 0;
             var materials = new List<Material>();
-            string line;
-            do
+            foreach (string line in Header(reader))
             {
-                var bytes = new List<byte>();
-                byte value;
-                while ((value = reader.ReadByte()) != 10) bytes.Add(value);
-                line = Encoding.ASCII.GetString(bytes.ToArray()).TrimEnd('\r');
                 if (line.StartsWith("element vertex ")) vertexCount = int.Parse(line.Substring(15));
                 if (line.StartsWith("element face ")) faceCount = int.Parse(line.Substring(13));
                 if (line.StartsWith("comment material "))
                 {
-                    string path = "Assets/Resources/Coastal/Materials/" + line.Substring(17) + ".mat";
-                    ctx.DependsOnSourceAsset(path);
+                    string path = PalettePath(line);
                     var material = AssetDatabase.LoadAssetAtPath<Material>(path);
                     if (material == null) throw new InvalidDataException("Missing palette material " + path);
                     materials.Add(material);
                 }
-            } while (line != "end_header");
+            }
             var vertices = new Vector3[vertexCount];
             var normals = new Vector3[vertexCount];
             var uvs = new Vector2[vertexCount];
@@ -62,6 +56,38 @@ namespace SpeedEmpire.Coastal.Editor
             model.GetComponent<MeshFilter>().sharedMesh=mesh;
             model.GetComponent<MeshRenderer>().sharedMaterials=materials.ToArray();
             ctx.AddObjectToAsset("mesh",mesh); ctx.AddObjectToAsset("model",model); ctx.SetMainObject(model);
+        }
+        static string PalettePath(string line) => "Assets/Resources/Coastal/Materials/" + line.Substring(17) + ".mat";
+
+        // Unity asks for these dependencies before importing a fresh checkout.
+        static string[] GatherDependenciesFromSourceFile(string assetPath)
+        {
+            using var reader = new BinaryReader(File.OpenRead(assetPath));
+            var dependencies = new List<string>();
+            foreach (string line in Header(reader))
+                if (line.StartsWith("comment material ")) dependencies.Add(PalettePath(line));
+            return dependencies.ToArray();
+        }
+
+        static IEnumerable<string> Header(BinaryReader reader)
+        {
+            int lines=0;
+            while (lines++<128)
+            {
+                var bytes = new List<byte>();
+                byte value;
+                while ((value=reader.ReadByte())!=10)
+                {
+                    if (bytes.Count>=1024) throw new InvalidDataException("Invalid PLY header.");
+                    bytes.Add(value);
+                }
+                string line=Encoding.ASCII.GetString(bytes.ToArray()).TrimEnd('\r');
+                if ((lines==1 && line!="ply") || (lines==2 && line!="format binary_little_endian 1.0"))
+                    throw new InvalidDataException("Expected binary little-endian PLY.");
+                if(line=="end_header")yield break;
+                yield return line;
+            }
+            throw new InvalidDataException("Unterminated PLY header.");
         }
         private static Vector3 ReadPoint(BinaryReader r) => new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
     }

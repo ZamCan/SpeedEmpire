@@ -53,6 +53,12 @@ static class Program
                 int gate=run.Gate;float distance=run.Distance;run.Recover();
                 Check(run.Gate==gate && run.Distance==distance && !run.Finished,"Recovery changed score");
             }
+            var grid=new RunProgress();grid.Start(.985f);
+            for(float pos=.985f;pos<1.04f;pos+=.001f)grid.Step(c,c.Sample(pos),true,true,5,0,2);
+            Check(grid.Lap==0 && grid.Gate==0 && grid.Distance>.025f,"First crossing from the actual grid must begin lap one.");
+            var practice=new RunProgress();practice.Start(.018f);var scenic=c.Sample(.55f);
+            practice.RememberCruiseRoad(scenic,true);practice.Recover();
+            Check(Math.Abs(practice.SafeT-.55f)<.0001f && practice.Gate==0 && practice.Lap==0 && !practice.Finished,"Cruise recovery must follow the explored road without race credit.");
             var back=new RunProgress();back.Start(.009f);
             for(float t=.009f;t>-.12f;t-=.001f)back.Step(c,c.Sample(t),true,true,3,3,2);
             Check(back.Lap==0&&back.Gate==0&&!back.Finished,"Reverse finish counted");

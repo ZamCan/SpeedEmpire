@@ -121,6 +121,7 @@ namespace SpeedEmpire.Coastal
             lap=Label(tile,TL,13,-42,231,25,"",15,Muted);
             Button(page,TR,-16,-15,87,48,"Pause",game.Pause);
             Button(page,TR,-111,-15,96,48,"Recover",game.ResetPlayer);
+            if(practice)Button(page,TR,-215,-15,80,48,game.Parked?"Drive":"Park",game.TogglePark);
             var meter=Rect(page,"Instruments",new Vector2(.5f,0),0,13,197,69);Fill(meter,Panel);
             speed=Label(meter,TL,12,-1,173,40,"",28,Paper,true,TextAnchor.MiddleCenter);
             var rail=Rect(meter,"Boost capacity",BL,13,13,171,7);Fill(rail,Ink);

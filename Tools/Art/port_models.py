@@ -192,3 +192,19 @@ def walker():
     m=Mesh();m.rod((0,-.75,.025),(0,0,0),.068,'Graphite',8,.10);m.box((0,-.79,.073),(.157,.115,.263),'Rubber');m.write('WalkerLeg')
     m=Mesh();m.rod((0,0,0),(0,-.24,-.024),.070,'Marine',8,.056);m.rod((0,-.24,-.024),(0,-.47,.025),.052,'Bark',8,.047);m.write('WalkerArm')
 if __name__=='__main__':walker()
+
+def timing():
+    m=Mesh()
+    for s in (-1,1):
+        x=s*8.65;m.box((x,.14,0),(1.0,.28,1.15),'Concrete')
+        for z in (-.34,.34):m.rod((x,.18,z),(x,5.76,z),.127,'Galvanized',8)
+        for y in (.8,2.25,3.7,5.15):m.rod((x,y,-.34),(x,y+.61,.34),.07,'Steel',6)
+    for z in (-.34,.34):
+        for y in (4.95,5.77):m.rod((-8.65,y,z),(8.65,y,z),.11,'Galvanized',8)
+        for i in range(13):
+            x=-8.65+i*1.33;m.rod((x,4.95,z),(x+.66,5.77,z),.060,'Steel',6);m.rod((x+.66,5.77,z),(x+1.33,4.95,z),.060,'Steel',6)
+    m.box((0,5.32,-.03),(3.38,.89,.77),'Ink')
+    for s in (-1,1):m.box((s*5,5.33,-.03),(3.13,.74,.62),'Marine')
+    m.write('TimingGantry')
+    m=Mesh();m.rod((0,0,0),(0,0,-.093),.235,'Lamp',18);m.write('StartLamp')
+if __name__=='__main__':timing()
