@@ -19,6 +19,7 @@ public class RaceManager : MonoBehaviour
     private int nextCheckpoint;
     private bool wonRace;
     private int lastReward;
+    public bool IsFreeDrive { get; private set; }
 
     private List<RaceData> raceHistory = new List<RaceData>();
 
@@ -33,7 +34,7 @@ public class RaceManager : MonoBehaviour
 
     private void Update()
     {
-        if (!raceActive || raceFinished) return;
+        if (!raceActive || raceFinished || IsFreeDrive) return;
 
         raceTimer += Time.deltaTime;
         currentLapTime += Time.deltaTime;
@@ -45,7 +46,10 @@ public class RaceManager : MonoBehaviour
         }
     }
 
-    public void InitializeRace()
+    public void InitializeRace() => BeginSession(false);
+    public void InitializeFreeDrive() => BeginSession(true);
+
+    private void BeginSession(bool freeDrive)
     {
         if (trackManager == null || playerCar == null)
         {
@@ -53,6 +57,7 @@ public class RaceManager : MonoBehaviour
             return;
         }
 
+        IsFreeDrive = freeDrive;
         raceActive = true;
         raceFinished = false;
         raceTimer = 0f;
@@ -63,21 +68,18 @@ public class RaceManager : MonoBehaviour
         wonRace = false;
         lastReward = 0;
 
-        if (playerCar != null)
-        {
-            playerCar.ResetCar(trackManager.GetStartPosition());
-            playerCar.transform.rotation = trackManager.GetStartRotation();
-        }
+        playerCar.ResetCar(trackManager.GetStartPosition(), trackManager.GetStartRotation());
 
         Debug.Log("[RaceManager] Race initialized");
     }
 
     public void OnLapCrossFinishLine()
     {
-        if (!raceActive || raceFinished || nextCheckpoint != 3) return;
+        if (!raceActive || raceFinished || nextCheckpoint != TrackManager.CheckpointCount) return;
 
         currentLap++;
         nextCheckpoint = 0;
+        if (IsFreeDrive) return;
         
         if (currentLapTime < bestLapTime)
         {
@@ -98,21 +100,20 @@ public class RaceManager : MonoBehaviour
 
     public void OnCheckpointPassed(int index)
     {
-        if (raceActive && !raceFinished && index == nextCheckpoint && index < 3)
+        if (raceActive && !raceFinished && index == nextCheckpoint && index < TrackManager.CheckpointCount)
             nextCheckpoint++;
     }
 
     public void ResetPlayerToTrack()
     {
         if (!raceActive || trackManager == null || playerCar == null) return;
-        nextCheckpoint = 0;
-        playerCar.ResetCar(trackManager.GetStartPosition());
-        playerCar.transform.rotation = trackManager.GetStartRotation();
+        trackManager.GetRecoveryPose(nextCheckpoint, out Vector3 position, out Quaternion rotation);
+        playerCar.RecoverAt(position, rotation);
     }
 
     public void FinishRace(bool won)
     {
-        if (!raceActive || raceFinished) return;
+        if (!raceActive || raceFinished || IsFreeDrive) return;
         raceActive = false;
         raceFinished = true;
         wonRace = won;
@@ -162,6 +163,7 @@ public class RaceManager : MonoBehaviour
     {
         raceActive = false;
         raceFinished = false;
+        IsFreeDrive = false;
     }
 
     public void SetTimeout(float seconds) => raceTimeout = Mathf.Max(30f, seconds);

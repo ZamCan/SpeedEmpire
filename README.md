@@ -18,11 +18,17 @@ The asphalt uses the ambientCG Asphalt 001 color map (CC0 1.0); see
 
 1. Open this folder with Unity **2022.3 LTS** or newer.
 2. Open `Assets/Scenes/SpeedEmpire.unity` and press **Play**.
-3. Choose a circuit using the arrows, then select **Start Race**. Drive with
-   **WASD** or the arrow keys; hold **Space** to use nitro. Press **R** or
-   **Reset** to recover to the starting grid. On a touch device, hold the
-   on-screen steering, throttle, brake and nitro buttons.
-4. Complete three laps in order through all three checkpoints and the finish
+3. Choose a circuit using the arrows. **Start Race** starts a timed race with
+   manual throttle. **Free Drive** opens the circuit with automatic throttle,
+   a steady camera field of view and an empty road. Steer, hold the brake to
+   slow down, and release it to accelerate again. Free Drive has no time
+   limit or race rewards. Use **Pause → Back to Menu** to leave either mode.
+   Drive with **WASD** or the arrow keys, hold **Space** for nitro and use
+   **Esc** to pause. Touch controls support simultaneous steering and pedals.
+   Amber chevrons mark the next checkpoint. Press **R** or **Reset** to
+   recover just beyond the last accepted checkpoint, or to the grid before
+   the first one. Recovery keeps earned laps and the current boost charge.
+4. In a timed race, complete three laps in order through all three checkpoints and the finish
    gantry. Race winnings and the unlocked car collection save locally.
 
    Offline earnings are 100 coins per minute, capped at eight hours per absence.
@@ -55,3 +61,7 @@ The game pauses when it loses focus or is backgrounded; use **Resume Race** to
 continue. If a local player profile is unreadable, its original contents are
 retained under the `PlayerDataCorruptJSON` PlayerPrefs key before a new profile
 is created.
+
+The [engineering master prompt](docs/MASTER_ENGINEERING_PROMPT.md) documents the
+two Unity branches, the proposed Harbor Shift event, and the playtests and
+phone measurements for the next milestones.

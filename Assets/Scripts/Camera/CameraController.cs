@@ -12,6 +12,8 @@ public class CameraController : MonoBehaviour
     [SerializeField] private bool enableDynamicFOV = true;
     [SerializeField] private float minFOV = 50f;
     [SerializeField] private float maxFOV = 70f;
+    [SerializeField] private float steadyFOV = 62f;
+    private bool steadyView;
 
     private Camera mainCamera;
     private Vector3 targetPosition;
@@ -52,12 +54,19 @@ public class CameraController : MonoBehaviour
 
     private void UpdateDynamicFOV()
     {
-        if (!enableDynamicFOV || mainCamera == null || carController == null) return;
+        if (steadyView || !enableDynamicFOV || mainCamera == null || carController == null) return;
 
         float speedRatio = carController.GetCurrentSpeed() / carController.GetMaxSpeed();
         float newFOV = Mathf.Lerp(minFOV, maxFOV, speedRatio);
         float blend = 1f - Mathf.Exp(-2f * Time.deltaTime);
         mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, newFOV, blend);
+    }
+
+    public void SetSteadyView(bool enabled)
+    {
+        steadyView = enabled;
+        if (mainCamera == null) mainCamera = GetComponent<Camera>();
+        if (steadyView && mainCamera != null) mainCamera.fieldOfView = steadyFOV;
     }
 
     public void SetTargetCar(Transform car)

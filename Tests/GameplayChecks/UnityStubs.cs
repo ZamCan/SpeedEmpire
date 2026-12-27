@@ -80,7 +80,8 @@ namespace UnityEngine
         public float yaw;
         public static Quaternion identity => new Quaternion();
         public static Quaternion Euler(float x, float y, float z) => new Quaternion { yaw = y };
-        public static Quaternion LookRotation(Vector3 forward) => new Quaternion();
+        public static Quaternion LookRotation(Vector3 forward) =>
+            Euler(0f, MathF.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 0f);
         public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion { yaw = a.yaw + b.yaw };
     }
 

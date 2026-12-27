@@ -14,6 +14,86 @@ internal static class Program
         if (!condition) throw new InvalidOperationException(message);
     }
 
+    private static void CheckDriveRecovery(RaceManager race, TrackManager track, CarController car, Rigidbody body)
+    {
+        for (int circuit = 0; circuit < 3; circuit++)
+        {
+            track.SelectLayout(circuit, "Recovery circuit");
+            race.InitializeRace();
+            car.ActivateNitro();
+            Call(car, "FixedUpdate");
+            float charge = car.GetNitroAmount();
+            Check(charge > 0f && charge < 1f, "The recovery fixture must spend some boost.");
+
+            for (int cleared = 0; cleared <= TrackManager.CheckpointCount; cleared++)
+            {
+                if (cleared > 0) race.OnCheckpointPassed(cleared - 1);
+                car.transform.position = new Vector3(200f, 30f, 200f);
+                body.velocity = new Vector3(8f, 0f, 14f);
+                body.angularVelocity = Vector3.up;
+                race.ResetPlayerToTrack();
+                Vector3 expected = track.GetStartPosition();
+                Quaternion facing = track.GetStartRotation();
+                if (cleared > 0)
+                {
+                    float gate = (float)cleared / 4;
+                    float alongRoad = Vector3.Dot(car.transform.position - track.GetWorldPointAt(gate, 0.55f),
+                        track.GetForwardAt(gate));
+                    Check(alongRoad > 4f && alongRoad < 5.1f, "The recovery must clear the last gate in the forward direction.");
+                    float afterGate = gate + 5f / track.GetCircuitLength();
+                    expected = track.GetWorldPointAt(afterGate, 0.55f);
+                    facing = Quaternion.LookRotation(track.GetForwardAt(afterGate));
+                }
+                Check((body.position - expected).magnitude < 0.01f
+                    && (car.transform.position - expected).magnitude < 0.01f
+                    && Math.Abs(body.rotation.yaw - facing.yaw) < 0.01f,
+                    "Camera target and rigidbody must recover together on the selected road.");
+                Check(body.velocity.magnitude == 0 && body.angularVelocity.magnitude == 0 && car.GetCurrentSpeed() == 0,
+                    "Recovery must remove crash velocity.");
+                Check(race.GetNextCheckpoint() == cleared && race.GetCurrentLap() == 0
+                    && car.GetNitroAmount() == charge && car.IsNitroActive(),
+                    "Recovery must preserve accepted checkpoints, lap number and boost state.");
+                race.ResetPlayerToTrack();
+                Check(race.GetNextCheckpoint() == cleared, "Repeated recovery must never advance progress.");
+            }
+
+            race.OnLapCrossFinishLine();
+            race.ResetPlayerToTrack();
+            Check(race.GetCurrentLap() == 1 && race.GetNextCheckpoint() == 0
+                && (body.position - track.GetStartPosition()).magnitude < 0.01f,
+                "After the finish, recovery must use the grid and keep the earned lap.");
+        }
+    }
+
+    private static void CheckFreeDrive(RaceManager race, CarController car)
+    {
+        int saved = PlayerPrefs.SaveCount;
+        PlayerData profile = GameManager.Instance.GetPlayerManager().GetPlayerData();
+        int coins = profile.coins, wins = profile.raceWins;
+        race.InitializeFreeDrive();
+        Time.deltaTime = 600f;
+        Call(race, "Update");
+        for (int lap = 0; lap < 5; lap++)
+        {
+            for (int gate = 0; gate < TrackManager.CheckpointCount; gate++) race.OnCheckpointPassed(gate);
+            race.OnLapCrossFinishLine();
+        }
+        race.FinishRace(true);
+        Check(race.IsFreeDrive && race.IsRaceActive() && !race.IsRaceFinished()
+            && race.GetCurrentLap() == 5 && race.GetRaceTimer() == 0,
+            "Free Drive must stay open beyond the race timeout and lap limit.");
+        Check(PlayerPrefs.SaveCount == saved && profile.coins == coins && profile.raceWins == wins,
+            "Exploration and leaving it must not award race credits or wins.");
+        race.StopRace();
+        Check(!race.IsFreeDrive && !race.IsRaceActive(), "The menu must end Free Drive.");
+        race.InitializeRace();
+        Check(!race.IsFreeDrive && race.GetCurrentLap() == 0 && car.GetNitroAmount() == 1f,
+            "A subsequent timed race must start fresh.");
+        Call(race, "Update");
+        Check(race.IsRaceFinished() && !race.WasWon(), "The next timed race must regain its deadline.");
+        Time.deltaTime = 0.02f;
+    }
+
     private static void Main()
     {
         CarBodyGeometry.Build(out CarBodyGeometry.Point[] bodyVertices, out int[] bodyTriangles);
@@ -98,6 +178,26 @@ internal static class Program
         Call(input, "Update");
         Check(input.GetAcceleration() == -1, "Touch brake must apply negative acceleration.");
         brake.OnPointerUp(first);
+        input.SetAutoThrottle(true);
+        Call(input, "Update");
+        Check(input.GetAcceleration() == 1, "Free Drive must cruise hands-free.");
+        Input.Pressed.Add(KeyCode.D);
+        Input.Pressed.Add(KeyCode.Space);
+        brake.OnPointerDown(first);
+        Call(input, "Update");
+        Check(input.GetAcceleration() == -1 && input.GetSteering() == 1 && input.GetNitroInput(),
+            "Touch braking must remain available alongside steering and boost.");
+        brake.OnPointerUp(first);
+        Input.Pressed.Add(KeyCode.S);
+        Input.Pressed.Add(KeyCode.W);
+        Call(input, "Update");
+        Check(input.GetAcceleration() == -1, "Keyboard braking must take priority in Free Drive.");
+        Input.Pressed.Clear();
+        Call(input, "Update");
+        Check(input.GetAcceleration() == 1, "Releasing the brake must resume cruising.");
+        input.SetAutoThrottle(false);
+        Call(input, "Update");
+        Check(input.GetAcceleration() == 0, "Manual races must start without throttle assistance.");
 
         var area = new ScreenSafeArea();
         var rect = new RectTransform();
@@ -225,6 +325,8 @@ internal static class Program
         Check(race.IsRaceFinished() && !race.WasWon() && race.GetRemainingTime() == 0,
             "The race must time out at the deadline without awarding a win.");
         Time.deltaTime = 0.02f;
+        CheckDriveRecovery(race, track, car, body);
+        CheckFreeDrive(race, car);
 
         var state = new GameStateManager();
         state.ChangeState(GameStateManager.GameState.InRace);
