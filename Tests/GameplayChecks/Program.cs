@@ -288,6 +288,13 @@ internal static class Program
             "Purchase, ownership and selection must be saved together.");
         Check(!profile.TrySelectOrPurchaseCar(2, 4000) && profile.GetPlayerData().coins == 3000,
             "Insufficient funds must not change the profile.");
+        int upgradeSaves=PlayerPrefs.SaveCount;
+        Check(!profile.TryUpgradeEngine(3) && !profile.TryUpgradeEngine(-1), "Only owned catalogue cars can be tuned.");
+        Check(profile.TryUpgradeEngine(1) && profile.GetPlayerData().coins==2350 && profile.EngineLevel(1)==1
+            && PlayerPrefs.SaveCount==upgradeSaves+1, "An upgrade must persist the wallet and car together.");
+        var reloaded=new PlayerManager();reloaded.Initialize();
+        Check(reloaded.EngineLevel(1)==1 && reloaded.EngineLevel(0)==0 && reloaded.GetPlayerData().selectedCar==1,
+            "Engine upgrades must survive restart and stay with their own car.");
         profile.AddCurrency(int.MaxValue);
         Check(profile.GetPlayerData().coins == int.MaxValue, "Currency additions must not overflow.");
 

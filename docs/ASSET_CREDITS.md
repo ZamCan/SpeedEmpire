@@ -8,7 +8,7 @@
 
 [Asphalt 001](https://ambientcg.com/view?id=Asphalt001) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
 
-**Environment.** The gantry, spreader, ferry, warehouses, passenger hall, containers, palms, people, equipment, terrain and road layout were authored for SpeedEmpire. Rebuild the models with the scripts in `Tools/Art`. The images in `docs/previews` are Blender renders of these game assets.
+**Environment.** The gantry, spreader, ferry, warehouses, passenger hall, containers, palms, people, equipment, bolt-on aero packages, terrain and road layout were authored for SpeedEmpire. Rebuild the models with the scripts in `Tools/Art`. The images in `docs/previews` are Blender renders of these game assets.
 
 **Audio.** The score comes from SpeedEmpire’s own playable-racing-foundation branch. Vehicle, tyre, boost and landing effects are synthesized locally.
 

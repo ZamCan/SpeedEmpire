@@ -14,10 +14,7 @@ namespace SpeedEmpire.Coastal
         {
             var road=car.Road;
             bool shortLine=course.HasFreight && (PreferredFreight ?? ((id+car.Progress.Lap)%3!=0));
-            float speed=Mathf.Max(0,car.Speed),look=Mathf.Clamp(8+speed*.49f,9,27);
-            float ratio=course.InFreight(road.t) && shortLine?course.Data.length*(course.ForkEnd-course.ForkStart)/course.FreightLength:1;
-            float t=road.t+look*ratio/course.Data.length;
-            var target=course.Sample(t,shortLine);var next=course.Sample(t+17*ratio/course.Data.length,shortLine);
+            float speed=Mathf.Max(0,car.Speed);
             float home=id%2==0?-2.25f:2.25f;
             if(TakeRamp && road.t>.674f && road.t<.82f)home=course.Data.halfWidth*.53f;
             float wish=home;bool boxed=false;
@@ -38,11 +35,10 @@ namespace SpeedEmpire.Coastal
                 }
                 if(occupied)boxed=true;else{wish=passing;decision=1.1f;}break;
             }
-            lane=Mathf.MoveTowards(lane,Mathf.Clamp(wish,-target.w+1.8f,target.w-1.8f),2.7f*dt);
-            var aim=car.transform.InverseTransformPoint(CoastalStage.Position(target,lane));
-            float turn=Mathf.Clamp(Mathf.Atan2(aim.x,aim.z)*1.95f,-1,1);
-            float bend=Vector2.Angle(new Vector2(road.ForwardX,road.ForwardZ),new Vector2(next.ForwardX,next.ForwardZ));
-            float limit=Mathf.Clamp(31+id*1.5f-bend*.42f,10,37);
+            lane=Mathf.MoveTowards(lane,wish,2.7f*dt);
+            var pos=car.Body.position;var forward=car.transform.forward;
+            var guide=CoastalDrivingLine.Aim(course,road,pos.x,pos.z,forward.x,forward.z,speed,lane,shortLine,id);
+            float turn=guide.Turn,limit=guide.Limit,bend=guide.Bend;
             if(boxed)limit=Mathf.Min(limit,Mathf.Max(7,speed-4));
             float throttle=speed>limit+1?-1:speed<limit?1:.2f;
             car.Drive(throttle,turn,bend<8 && !boxed && speed>21 && car.Boost>.70f,dt);

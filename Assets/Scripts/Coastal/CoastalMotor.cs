@@ -18,8 +18,9 @@ namespace SpeedEmpire.Coastal
         public bool Drifting {get;private set;}
         public bool Boosting {get;private set;}
         public bool Braking {get;private set;}
-                public int Index;
+        public int Index;
         CoastalCarArt art;
+        CoastalTyreMarks marks;
         int mainHint=-1,branchHint=-1;
         float top,thrust,slideTime,offRoad,stall,hitClock,boostLock;
         bool previousBrake;
@@ -32,8 +33,9 @@ namespace SpeedEmpire.Coastal
             m.Body.interpolation=RigidbodyInterpolation.Interpolate;m.Body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
             m.Body.angularDrag=1.9f;m.Body.maxAngularVelocity=4;m.Body.isKinematic=true;
             var c=node.AddComponent<BoxCollider>();c.center=new Vector3(0,.61f,.07f);c.size=new Vector3(1.94f,.60f,4.13f);
-            m.art=CoastalCarArt.Create(node.transform,car,index==0?0:index);
-            m.top=41+car*1.4f+level*2;m.thrust=8.5f+car*.28f+level*.78f;
+            m.art=CoastalCarArt.Create(node.transform,car,0);
+            if(index==0){m.marks=node.AddComponent<CoastalTyreMarks>();m.marks.Initialize();}
+            m.top=CoastalHandling.TopSpeed(car,level);m.thrust=CoastalHandling.Thrust(car,level);
             return m;
         }
         public void Place(CoastalCourse course,float t,float lane,bool branch)
@@ -43,7 +45,7 @@ namespace SpeedEmpire.Coastal
             var p=CoastalStage.Position(s,lane,.055f);var rot=CoastalStage.Facing(s);
             Body.position=p;Body.rotation=rot;transform.SetPositionAndRotation(p,rot);
             mainHint=branchHint=-1;Road=s;Steer=offRoad=stall=slideTime=Air=0;previousBrake=Drifting=Boosting=Braking=false;
-            Grounded=true;
+            Grounded=true;marks?.ResetTraces();
         }
         public void Locate(CoastalCourse course)
         {
@@ -52,10 +54,12 @@ namespace SpeedEmpire.Coastal
         public void Drive(float throttle,float turn,bool boost,float dt)
         {
             Vector3 up=transform.up,normal=Vector3.zero;int contacts=0;
-            foreach(var spring in Springs)
+            for(int wheel=0;wheel<Springs.Length;wheel++)
             {
-                Vector3 anchor=transform.TransformPoint(spring);
-                if(!Physics.Raycast(anchor,-up,out var hit,.78f,CoastalStage.GroundMask,QueryTriggerInteraction.Ignore))continue;
+                Vector3 anchor=transform.TransformPoint(Springs[wheel]);
+                if(!Physics.Raycast(anchor,-up,out var hit,.78f,CoastalStage.GroundMask,QueryTriggerInteraction.Ignore))
+                {if(wheel>=2)marks?.NoContact(wheel-2);continue;}
+                if(wheel>=2)marks?.Contact(wheel-2,hit,Drifting && Mathf.Abs(Speed)>8);
                 contacts++;normal+=hit.normal;
                 float velocity=Vector3.Dot(Body.GetPointVelocity(anchor),hit.normal);
                 float lift=Mathf.Clamp(9.81f+91f*(.60f-hit.distance)-10.5f*velocity,0,62);
@@ -87,15 +91,13 @@ namespace SpeedEmpire.Coastal
             if(Grounded)
             {
                 float terrain=Road.error>Road.w+1?.52f:1f;
-                float power=brake?(speed>1?(Drifting?-4.7f:-16f):speed>-.1f?0:2f):thrust*Mathf.Clamp01(throttle)*terrain;
-                if(Boosting)power+=8.3f;
-                float cap=top*(Boosting?1.24f:1f)*Mathf.Lerp(.62f,1f,terrain);
-                power-=speed*Mathf.Abs(speed)*thrust/(cap*cap)+speed*.014f;
+                float power=CoastalHandling.Acceleration(speed,throttle,terrain,Drifting,Boosting,top,thrust);
                 Body.AddForce(forward*power-side*Mathf.Clamp(lat*(Drifting?2.05f:6.8f),-22,22),ForceMode.Acceleration);
-                float yaw=Steer*Mathf.Lerp(1.42f,.68f,Mathf.InverseLerp(7,top,speed))*Mathf.Clamp01(Mathf.Abs(speed)/4f)*(Drifting?1.48f:1f);
+                float yaw=CoastalHandling.YawRate(Steer,speed,top,Drifting);
                 Body.AddTorque(normal*((yaw-Vector3.Dot(Body.angularVelocity,normal))*11.5f),ForceMode.Acceleration);
                 Body.AddTorque(Vector3.Cross(up,normal)*17f,ForceMode.Acceleration);
             }
+            marks?.Boost(Boosting);
             art.Animate(speed,Steer,Steer*Mathf.Min(3.8f,Mathf.Abs(speed)*.15f),brake,dt);
         }
         public bool NeedsRecovery(float dt,bool rival)

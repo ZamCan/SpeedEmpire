@@ -182,3 +182,13 @@ if __name__=='__main__':
     m=Mesh();m.box((0,1.07,0),(.31,2.14,.18),'Ink')
     for y in (.43,1.56,1.83):m.box((0,y,-.01),(.322,.16,.20),'Marking' if y<1 else 'Ochre')
     m.write('SectorPost')
+
+def walker():
+    m=Mesh();m.rod((0,.84,0),(0,1.38,0),.17,'Marine',10,.235)
+    m.rod((0,1.37,0),(0,1.49,.012),.078,'Bark',9)
+    m.rod((0,1.47,.014),(0,1.69,.015),.114,'Bark',10,.12)
+    m.rod((0,1.65,.014),(0,1.724,.014),.135,'Graphite',10,.086)
+    m.box((0,1.12,-.16),(.30,.39,.17),'Oxide');m.write('WalkerTorso')
+    m=Mesh();m.rod((0,-.75,.025),(0,0,0),.068,'Graphite',8,.10);m.box((0,-.79,.073),(.157,.115,.263),'Rubber');m.write('WalkerLeg')
+    m=Mesh();m.rod((0,0,0),(0,-.24,-.024),.070,'Marine',8,.056);m.rod((0,-.24,-.024),(0,-.47,.025),.052,'Bark',8,.047);m.write('WalkerArm')
+if __name__=='__main__':walker()

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 #if UNITY_EDITOR
@@ -22,6 +23,7 @@ namespace SpeedEmpire.Coastal
         public Transform Spreader {get;private set;}
         Material sky,water;
         float harborClock;
+        readonly List<CoastalWalker> walkers=new List<CoastalWalker>();
         static readonly Color Sunlight=new Color(1f,.85f,.69f);
 
         void OnEnable()
@@ -58,7 +60,7 @@ namespace SpeedEmpire.Coastal
                 {child.gameObject.SetActive(false);child.name="Retired stage";Release(child.gameObject);}
             }
             if(RenderSettings.skybox==sky)RenderSettings.skybox=null;
-            Release(sky);Release(water); Root=null;Ferry=null;Spreader=null;
+            Release(sky);Release(water);walkers.Clear();Root=null;Ferry=null;Spreader=null;
         }
         public void Build(string key,bool editorPreview=false)
         {
@@ -72,6 +74,11 @@ namespace SpeedEmpire.Coastal
             CreateLight();
             bool port=Course.Data.theme=="port" || Course.Data.theme=="city";
             Box("Terrain",new Vector3(0,-.68f,0),new Vector3(1400,.8f,1400),Course.Data.ground,true,Terrain);
+            if(!port)
+            {
+                var landscape=Model(key+"Landscape",Root);landscape.layer=Terrain;
+                landscape.AddComponent<MeshCollider>().sharedMesh=landscape.GetComponent<MeshFilter>().sharedMesh;
+            }
             CreateSurface(key+"Road",true);CreateSurface(key+"RoadPaint",false);
             if(Course.HasFreight)
             {
@@ -93,6 +100,8 @@ namespace SpeedEmpire.Coastal
                 prop.transform.SetPositionAndRotation(new Vector3(p.x,p.y,p.z),Quaternion.Euler(0,p.yaw,0));
                 prop.transform.localScale=Vector3.one*p.scale;
                 AddPropColliders(prop,p.model);
+                if(p.model=="Passenger" && walkers.Count<4 && !editorPreview)
+                    walkers.Add(CoastalWalker.Attach(prop,walkers.Count));
                 if(p.model=="Spreader")Spreader=prop.transform;
             }
             foreach(var sign in Course.Data.signs)CreateSign(sign);
@@ -103,6 +112,10 @@ namespace SpeedEmpire.Coastal
                 var car=CoastalCarArt.Create(Root,0,0);
                 var grid=Course.Sample(.037f);
                 car.transform.SetPositionAndRotation(Position(grid,0,.035f),Facing(grid));
+                var previewCamera=new GameObject("Harbor preview camera");previewCamera.transform.SetParent(Root,false);
+                var camera=previewCamera.AddComponent<Camera>();camera.fieldOfView=44;camera.farClipPlane=960;
+                var eye=car.transform.TransformPoint(new Vector3(4.8f,1.84f,5.7f));
+                previewCamera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(car.transform.position+Vector3.up*.69f-eye));
                 foreach(var item in Root.GetComponentsInChildren<Transform>(true))item.gameObject.hideFlags=HideFlags.DontSaveInEditor|HideFlags.DontSaveInBuild;
             }
         }
@@ -118,7 +131,29 @@ namespace SpeedEmpire.Coastal
             RenderSettings.fog=true;RenderSettings.fogMode=FogMode.ExponentialSquared;
             RenderSettings.fogColor=new Color(.73f,.77f,.75f);RenderSettings.fogDensity=.00155f;
             var shader=Resources.Load<Shader>("Coastal/MorningSky");
-            if(shader!=null){sky=new Material(shader);RenderSettings.skybox=sky;}
+            if(shader!=null)
+            {
+                sky=new Material(shader);RenderSettings.skybox=sky;
+                if(Course.Data.theme=="city")
+                {
+                    Sun.transform.rotation=Quaternion.Euler(13,-87,0);Sun.color=new Color(1,.67f,.48f);Sun.intensity=.82f;
+                    RenderSettings.ambientSkyColor=new Color(.42f,.52f,.70f);RenderSettings.fogColor=new Color(.55f,.56f,.64f);
+                    sky.SetColor("_Horizon",new Color(.72f,.59f,.62f));sky.SetColor("_Zenith",new Color(.17f,.28f,.52f));
+                }
+                else if(Course.Data.theme=="ridge")
+                {
+                    Sun.transform.rotation=Quaternion.Euler(19,92,0);Sun.color=new Color(1,.74f,.48f);
+                    RenderSettings.fogColor=new Color(.82f,.66f,.51f);
+                    sky.SetColor("_Horizon",new Color(.91f,.72f,.56f));sky.SetColor("_Zenith",new Color(.29f,.48f,.68f));
+                }
+                else if(Course.Data.theme=="valley")
+                {
+                    Sun.transform.rotation=Quaternion.Euler(38,32,0);Sun.color=new Color(.98f,.96f,.84f);
+                    RenderSettings.fogColor=new Color(.66f,.76f,.74f);RenderSettings.fogDensity=.0028f;
+                    sky.SetColor("_Horizon",new Color(.75f,.83f,.80f));sky.SetColor("_Zenith",new Color(.35f,.56f,.70f));
+                }
+                sky.SetVector("_SunDir",-Sun.transform.forward);
+            }
         }
         void CreateSurface(string name,bool collide)
         {
@@ -179,6 +214,7 @@ namespace SpeedEmpire.Coastal
         public void AnimateHarbor(float dt,float playerT)
         {
             harborClock+=dt;
+            foreach(var person in walkers)person.Move(harborClock);
             if(Ferry!=null){float ang=.45f+harborClock*.046f;Ferry.SetPositionAndRotation(new Vector3(185+13*Mathf.Cos(ang),-.28f,49+57*Mathf.Sin(ang)),Quaternion.LookRotation(new Vector3(-13*Mathf.Sin(ang),0,57*Mathf.Cos(ang))));}
             if(Spreader!=null)
             {

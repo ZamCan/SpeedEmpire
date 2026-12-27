@@ -17,12 +17,30 @@ static class Program
         }
         Check(run.Finished && run.Lap==c.Data.laps,"Incomplete route "+c.Data.title);return run;
     }
+    static float SectorTime(int level)
+    {
+        float x=0,v=0,t=0;const float dt=.02f;
+        while(x<250 && t<90)
+        {
+            v+=CoastalHandling.Acceleration(v,1,1,false,false,CoastalHandling.TopSpeed(0,level),CoastalHandling.Thrust(0,level))*dt;
+            x+=v*dt;t+=dt;
+        }
+        return t;
+    }
     static void Main()
     {
+        float stock=SectorTime(0),tuned=SectorTime(1);
+        Check(tuned<stock-.25f,"Upgrade must improve a 250 m level sector");
+        Console.WriteLine($"250 m longitudinal handling fixture: stock {stock:F2}s, first upgrade {tuned:F2}s.");
         int count=0;
         foreach(string file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory,"Courses"),"*.json"))
         {
             var c=new CoastalCourse(JsonSerializer.Deserialize<CourseData>(File.ReadAllText(file),new JsonSerializerOptions{IncludeFields=true}));
+            if(c.HasFreight)
+            {
+                var wall=PlanarDrive.Run(c,false);var cut=PlanarDrive.Run(c,true);
+                Console.WriteLine($"Planar two-lap road fixture: sea wall {wall:F1}s, freight {cut:F1}s.");
+            }
             var first=Run(c,false,1);var second=Run(c,c.HasFreight,3);var tie=Run(c,false,1);
             Check(RunProgress.Ahead(first,second)&&!RunProgress.Ahead(first,tie),"Finish order / shared tick");
             var run=new RunProgress();run.Start(.018f);

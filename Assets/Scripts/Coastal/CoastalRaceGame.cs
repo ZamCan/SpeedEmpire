@@ -9,7 +9,7 @@ namespace SpeedEmpire.Coastal
         public static readonly string[] Cars={"Thunder","Nightfall","Vortex","Afterburn","Phantom"};
         public PlayerManager Profile {get;private set;}
         public CoastalStage Stage {get;private set;}
-        public enum ScreenMode { Home,Garage,Settings,Grid,Driving,Paused,Result }
+        public enum ScreenMode { Home,Garage,Settings,Credits,Grid,Driving,Paused,Result }
         public ScreenMode Mode {get;private set;}
         public bool Practice {get;private set;}
         public bool Auto {get;private set;}
@@ -33,6 +33,7 @@ namespace SpeedEmpire.Coastal
         Transform actors;int route,garageCar,tick,lastGate,lastLap;
         float gridTime,cueTime,splitAt,menuTime,lastProgressCheck,standstillClock;
         string cue="";Vector3 cameraVelocity;
+        float[] rejected;
         void Awake()
         {
             Time.timeScale=1;Time.fixedDeltaTime=.02f;
@@ -91,6 +92,7 @@ namespace SpeedEmpire.Coastal
         public void PickCar(){bool ok=Profile.TrySelectOrPurchaseCar(garageCar,Price(garageCar));ui.Garage(garageCar,ok?"Ready to drive.":"More credits needed.");}
         public void TuneCar(){bool ok=Profile.TryUpgradeEngine(garageCar);ui.Garage(garageCar,ok?"Engine tuned.":"More credits needed.");}
         public void OpenSettings(){Mode=ScreenMode.Settings;ui.Settings();}
+        public void OpenCredits(){Mode=ScreenMode.Credits;ui.Credits();}
         public void Toggle(int row)
         {
             switch(row)
@@ -107,11 +109,11 @@ namespace SpeedEmpire.Coastal
         public void Begin(bool practice)
         {
             AudioListener.pause=false;Time.timeScale=1;Practice=practice;ClearActors();EnsureCourse();
-            field=new CoastalMotor[practice?1:4];ai=new CoastalOpponent[field.Length];var course=Stage.Course;
+            field=new CoastalMotor[practice?1:4];ai=new CoastalOpponent[field.Length];rejected=new float[field.Length];var course=Stage.Course;
             int id=Profile.GetPlayerData().selectedCar;
             for(int i=0;i<field.Length;i++)
             {
-                var car=field[i]=CoastalMotor.Create(actors,i==0?id:0,i==0?Profile.EngineLevel(id):0,i);
+                var car=field[i]=CoastalMotor.Create(actors,i==0?id:i,i==0?Profile.EngineLevel(id):0,i);
                 float t=.018f+(i/2*7.0f)/course.Data.length;
                 car.Place(course,t,practice?0:(i%2==0?-2.1f:2.1f),false);car.Progress.Start(t);
                 if(i>0)ai[i]=new CoastalOpponent(i);
@@ -178,7 +180,12 @@ namespace SpeedEmpire.Coastal
                 {if(car.Index==0)ResetPlayer();else car.Recover(course);continue;}
                 var road=car.Road;
                 bool valid=road.error<=road.w+1.1f && car.Body.position.y>=road.y-1.1f;
-                car.Progress.Step(course,road,valid,car.Grounded,Mathf.Max(2.0f,car.Body.velocity.magnitude*dt*1.8f),tick,Practice?0:course.Data.laps);
+                bool accepted=car.Progress.Step(course,road,valid,car.Grounded,Mathf.Max(2.0f,car.Body.velocity.magnitude*dt*1.8f),tick,Practice?0:course.Data.laps);
+                // After a prolonged off-course cut, put the car back on its last earned sector.
+                int slot=car.Index;
+                rejected[slot]=accepted || !valid || car.Progress.Finished?0:rejected[slot]+dt;
+                if(rejected[slot]>.85f)
+                {rejected[slot]=0;if(slot==0)ResetPlayer();else car.Recover(course);continue;}
 #if UNITY_EDITOR
                 if(car.Index==0 && VerificationDriver!=null){VerificationDriver.Step(course,field,car,dt);continue;}
 #endif
@@ -202,7 +209,7 @@ namespace SpeedEmpire.Coastal
         void Update()
         {
             if(Input.GetKeyDown(KeyCode.Escape))
-            {if(Mode==ScreenMode.Paused)Resume();else if(Mode==ScreenMode.Garage || Mode==ScreenMode.Settings || Mode==ScreenMode.Result)Home();else Pause();}
+            {if(Mode==ScreenMode.Paused)Resume();else if(Mode==ScreenMode.Credits)OpenSettings();else if(Mode==ScreenMode.Garage || Mode==ScreenMode.Settings || Mode==ScreenMode.Result)Home();else Pause();}
             if(Input.GetKeyDown(KeyCode.R))ResetPlayer();
             float dt=Time.deltaTime;
             if(Mode==ScreenMode.Grid)
@@ -219,6 +226,7 @@ namespace SpeedEmpire.Coastal
         {
             var p=Player;if(p==null)return;
             var c=Stage.Course;string note=cueTime>0?cue:"";
+            if(note=="" && !Application.isMobilePlatform && !Practice && Elapsed<6 && Mathf.Abs(p.Speed)<4)note="W accelerates   •   A / D steer";
             if(note=="" && p.Drifting)note="Drifting";
             if(note=="" && p.Air>.19f)note="Airborne";
             if(note=="" && c.HasFreight)

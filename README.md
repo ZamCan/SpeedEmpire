@@ -22,12 +22,12 @@ Race earnings and local engine upgrades use the existing player profile. Garage 
 
 ## Inspect the assets
 
-Edit the control points, landmarks and branch in `Tools/Art/courses.py`. Run it with Python and NumPy to bake the course JSON and road meshes. The drag-and-drop models and materials live under **Assets/Resources/Coastal**. Harbor Shift has an original terminal frontage, ferry, crane, freight stacks, roll-up loading bays, ticket windows and passengers. The body, wheels and materials can also be reused independently in another scene.
+Edit the control points, landmarks and branch in `Tools/Art/courses.py`. Run it with Python and NumPy to bake the course JSON and road meshes. The drag-and-drop models and materials live under **Assets/Resources/Coastal**. Harbor Shift has an original terminal frontage, ferry, crane, freight stacks, roll-up loading bays, ticket windows and walking passengers. The other courses use dusk lighting, ridgeline terrain, and forested slopes. The garage shares one touring platform across five trims, with removable roof bars, louvers, splitters and wings on the four upgraded versions. The body, wheels and materials can also be reused independently in another scene.
 
 [Starter coupe](docs/previews/starter-coupe.jpg) · [Freight yard](docs/previews/freight-yard.jpg) · [Asset credits and licensing](docs/ASSET_CREDITS.md) · [Original engineering brief and audit](docs/MASTER_ENGINEERING_PROMPT.md)
 
 ## Verification
 
-Run `python3 Tools/CI/check_assets.py` and the three .NET 8 console projects in `Tests`. The pull-request workflow also compiles the game and importer against Unity 2022.3.62f1 assemblies. In an activated editor, **Speed Empire → Drive both harbor lines and capture** runs the live scene with physics opponents, results, retry, Free Drive, pause and recovery. It writes PNGs and a drive log to `CoastalCaptures` and restores the local progression profile afterward. Close Play mode before starting the check.
+Run `python3 Tools/CI/check_assets.py` and the three .NET 8 console projects in `Tests`. The pull-request workflow also compiles the game and importer against Unity 2022.3.62f1 assemblies. In an activated editor, **Speed Empire → Drive both harbor lines and capture** runs the live scene with physics opponents, results, retry, Free Drive, pause and recovery. It writes PNGs and a drive log to `CoastalCaptures` and restores the local progression profile afterward. Close Play mode before starting the check. With Android Build Support installed, **Speed Empire → Build Android APK** builds the active game for an arm64 phone.
 
 The three images above were rendered from the game meshes in Blender. Actual Unity driving captures have their own output directory. Device frame times, touch feel, Android installation size and first-time player preferences require a measured build and device session.

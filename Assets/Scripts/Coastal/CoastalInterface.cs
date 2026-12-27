@@ -95,7 +95,18 @@ namespace SpeedEmpire.Coastal
                 game.Steady?"Camera     Steady":"Camera     Dynamic",game.Low?"Graphics     Low  /  30 fps":"Graphics     High  /  60 fps",
                 "Effects     "+game.EffectsPercent+"%","Music     "+game.MusicPercent+"%"};
             for(int i=0;i<titles.Length;i++){int row=i;Button(p,TL,23,-70-i*57,296,47,titles[i],()=>game.Toggle(row));}
-            Button(p,TL,23,-430,296,48,"Back",game.Home,true);
+            Button(p,TL,23,-430,143,48,"Back",game.Home,true);
+            Button(p,TL,177,-430,142,48,"Credits",game.OpenCredits);
+        }
+        public void Credits()
+        {
+            NewPage("Credits");var p=Card("Credits",404);
+            Label(p,TL,23,-20,298,42,"Asset credits",30,Paper,true);
+            Label(p,TL,23,-75,298,113,"Car Concept by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH. Body and wheels adapted for SpeedEmpire.",18,Muted);
+            Label(p,TL,23,-193,296,63,"Asphalt 001 by ambientCG (CC0). Port and track assets by SpeedEmpire.",16,Paper);
+            Button(p,TL,23,-268,142,43,"Car source",()=>Application.OpenURL("https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept"));
+            Button(p,TL,177,-268,142,43,"CC BY 4.0",()=>Application.OpenURL("https://creativecommons.org/licenses/by/4.0/"));
+            Button(p,TL,23,-331,296,45,"Back to settings",game.OpenSettings,true);
         }
         void Hold(Vector2 anchor,float x,float y,float w,string title,float steer,bool gas,bool nitro,bool brake=false)
         {

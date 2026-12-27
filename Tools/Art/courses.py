@@ -2,6 +2,7 @@
 import json, math, random
 import numpy as np
 from meshkit import Mesh,ROOT
+from terrain import Landscape
 
 PORT=[(82,-132,1.4),(102,-82,1.6),(119,-20,2.0),(133,45,2.5),(129,105,2.8),(106,173,2.4),(56,213,2.1),(-14,205,2.3),(-64,175,4.4),(-101,127,5.4),(-100,64,3.8),(-65,25,2.8),(-88,-26,2.5),(-97,-88,2.1),(-56,-140,1.7),(10,-163,1.4)]
 RIDGE=[(71,-98,2),(110,-40,4),(107,22,8),(78,90,13),(15,135,16),(-35,107,11),(-79,62,7),(-65,10,4),(-104,-43,8),(-85,-89,7),(-20,-127,3)]
@@ -30,14 +31,15 @@ def rows(p,half,closed=True,lo=0,hi=1):
 def pt(a,off=0,up=0):return np.array([a['x']+a['rx']*off,a['y']+a['bank']*off+up,a['z']+a['rz']*off])
 def ribbon(m,a,b,left,right,name,up=0):
  m.polygon([pt(a,left,up),pt(b,left,up),pt(b,right,up),pt(a,right,up)],name)
-def road(key,rr,half,branch=False):
+def road(key,rr,half,branch=False,terrain=None):
  m=Mesh();marks=Mesh()
  for i,(a,b) in enumerate(zip(rr,rr[1:])):
   ribbon(m,a,b,-half,half,'Asphalt')
   for s in [-1,1]:
    u,v=sorted([s*half,s*(half+.85)]);ribbon(m,a,b,u,v,'Concrete',-.012)
    near=s*(half+.85);outer=s*(half+4)
-   aa=pt(a,outer);bb=pt(b,outer);aa[1]=bb[1]=-.27
+   aa=pt(a,outer);bb=pt(b,outer)
+   for point in (aa,bb):point[1]=terrain.elevation(point[0],point[2])-.04 if terrain else -.27
    quad=[pt(a,near,-.025),pt(b,near,-.025),bb,aa];m.polygon(quad if s==1 else quad[::-1],'Earth')
    if not branch or .13<(a['t']-rr[0]['t'])/(rr[-1]['t']-rr[0]['t'])<.89:
     u,v=sorted([s*(half-.35),s*(half-.19)]);ribbon(marks,a,b,u,v,'Marking',.028)
@@ -52,7 +54,9 @@ def build(key,title,theme,knots,half,laps):
   q,h,r=sample(base,ds,t);q+=r*side;signs.append(dict(text=words,x=round(q[0],2),y=round(q[1],2),z=round(q[2],2),yaw=round(math.degrees(math.atan2(h[0],h[2])),2)))
  def param_at(k):return ds[k*18]/ds[-1]
  freight=[];launch=[];landing=[];lo=hi=0;ground='Sand' if theme=='ridge' else 'Moss' if theme=='valley' else 'Earth'
- road(key+'Road',main,half)
+ terrain=Landscape(main,theme) if theme in ('ridge','valley') else None
+ if terrain:terrain.bake(key)
+ road(key+'Road',main,half,terrain=terrain)
  if key=='HarborShift':
   lo,hi=param_at(2),param_at(6);fork=[knots[2],(114,9,2.04),(96,43,2.16),(85,79,2.3),(91,130,2.7),(87,172,2.5),(71,199,2.20),knots[6]]
   freight=rows(curve(fork,False),5.5,False,lo,hi)
@@ -108,6 +112,10 @@ def build(key,title,theme,knots,half,laps):
   s=1 if i%2 else -1
   if key=='HarborShift' and .10<t<.5:continue
   along(t,s*(half+6+rng.uniform(1,12)),'Pine' if theme=='valley' else 'CoconutPalm' if theme=='port' or theme=='city' else 'Mesa',round(rng.uniform(.73,1.28),2),rng.randrange(360))
+ if terrain:
+  for i,t in enumerate(np.linspace(.01,.985,82 if theme=='valley' else 23)):
+   side=(-1 if i%3 else 1)*(half+rng.uniform(20,62))
+   along(t,side,'Pine' if theme=='valley' else 'Mesa',round(rng.uniform(.86,1.65) if theme=='valley' else rng.uniform(1.9,3.7),2),rng.randrange(360))
  for t in [.22,.52,.69,.89]:
   if not (lo<t<hi):along(t,half+2,'Chevron',.92)
  for i in range(10):
@@ -138,14 +146,24 @@ def build(key,title,theme,knots,half,laps):
   for side in (-1,1):
    q,h,r=sample(base,ds,t);point=q+r*side*(half+.72);rr=main[round(t*(len(main)-1))]
    put('SectorPost',point[0],q[1]+rr['bank']*side*(half+.72),point[2],math.degrees(math.atan2(h[0],h[2])))
+ if terrain:
+  for p in props:
+   if p['model'] not in ('Island','SectorPost'):p['y']=round(float(terrain.elevation(p['x'],p['z']))-.06,3)
  data=dict(id=key,title=title,theme=theme,laps=laps,halfWidth=half,length=round(ds[-1],3),main=main,freight=freight,launch=launch,landing=landing,gates=gates,props=props,signs=signs,ground=ground)
  (ROOT/'Assets/Resources/Coastal/Courses'/(key+'.json')).write_text(json.dumps(data,separators=(',',':'))+'\n')
  print(key,round(ds[-1]),'m',len(props),'placements')
 if __name__=='__main__':
  m=Mesh()
- for i in range(10):
-  a=i*math.tau/10;b=(i+1)*math.tau/10
-  def ring(t,rad,y):return (rad*math.sin(t),y,rad*math.cos(t))
-  m.polygon([ring(a,4,0),ring(b,4,0),ring(b,2.8,4+.3*math.sin(b*4)),ring(a,2.8,4+.3*math.sin(a*4))],'Sand');m.polygon([ring(a,2.8,4+.3*math.sin(a*4)),ring(b,2.8,4+.3*math.sin(b*4)),(0,4.8,0)],'Earth')
+ rings=[]
+ for h,r in [(0,1.3),(.65,1.08),(1.4,.88),(2.1,.92),(2.4,.75),(3.3,.66),(3.4,.73),(4.35,.52)]:
+  ring=[]
+  for i in range(18):
+   a=i*math.tau/18;f=1+.10*math.sin(a*3+.6)+.08*math.cos(a*5)
+   ring.append((4.1*r*f*math.cos(a),h*(1+.055*math.sin(a*4)),3.1*r*f*math.sin(a)))
+  rings.append(ring)
+ for j,(low,high) in enumerate(zip(rings,rings[1:])):
+  for i in range(18):
+   k=(i+1)%18;m.polygon([low[i],high[i],high[k],low[k]],'Sand' if j%3 else 'Earth')
+ m.polygon(rings[-1][::-1],'Sand')
  m.write('Mesa')
  for args in [('HarborShift','Harbor Shift','port',PORT,7.5,2),('NeonLoop','Neon Harbor','city',NEON,6.,3),('SunsetRidge','Sunset Ridge','ridge',RIDGE,7.0,2),('PineValley','Pine Valley','valley',VALLEY,6.8,2)]:build(*args)

@@ -37,15 +37,33 @@ def corridor(d):
                         worst=min(ds,worst)
                 if worst<-.15:faults.append((k,p['x'],p['z'],key,round(worst,2)))
     return faults
+def check_terrain(d):
+    path=models/(d['id']+'Landscape.ply')
+    with path.open('rb') as f:
+        for line in f:
+            if line.startswith(b'element vertex '):count=int(line.split()[-1])
+            if line.strip()==b'end_header':break
+        vertices=list(struct.iter_unpack('<8f',f.read(32*count)))
+    n=math.isqrt(count);assert n*n==count
+    step=vertices[1][0]-vertices[0][0]
+    for row in d['main']:
+        for lane in (-row['w'],0,row['w']):
+            x=(row['x']+row['rx']*lane-vertices[0][0])/step;z=(row['z']+row['rz']*lane-vertices[0][2])/step
+            i,j=int(x),int(z);a=x-i;b=z-j
+            h0,h1,h2,h3=(vertices[u][1] for u in [j*n+i,j*n+i+1,(j+1)*n+i,(j+1)*n+i+1])
+            terrain=h0+(h1-h0)*a+(h2-h0)*b if a+b<=1 else h3+(h2-h3)*(1-a)+(h1-h3)*(1-b)
+            assert terrain<row['y']+row['bank']*lane-.09,(d['id'],row['t'],lane,terrain)
 if __name__=='__main__':
     sizes={p.stem:check_mesh(p) for p in models.glob('*.ply')}
     for k in ('Coupe','Wheel'):assert sizes[k+'Far'][1]<sizes[k][1]
+    for k in ('NightfallTouring','VortexAero','AfterburnTrack','PhantomTail','WalkerTorso','WalkerArm','WalkerLeg'):assert k in sizes
     for p in sorted((coast/'Courses').glob('*.json')):
         d=json.loads(p.read_text());main=d['main']
         assert d['gates']==sorted(d['gates']) and main[0]['t']==0 and main[-1]['t']==1
         assert all(a['t']<b['t'] for a,b in zip(main,main[1:]))
         assert abs(math.dist([main[0]['x'],main[0]['z']],[main[-1]['x'],main[-1]['z']]))<.01
         assert d['id']+'Road' in sizes and d['id']+'RoadPaint' in sizes
+        if d['theme'] in ('ridge','valley'):check_terrain(d)
         errors=corridor(d);assert not errors,(d['id'],errors)
         if d['freight']:
             start,end=d['freight'][0]['t'],d['freight'][-1]['t']

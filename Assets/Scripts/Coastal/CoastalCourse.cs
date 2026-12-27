@@ -31,17 +31,25 @@ namespace SpeedEmpire.Coastal
     {
         public readonly CourseData Data;
         public readonly float FreightLength;
+        readonly float minX=float.MaxValue,maxX=float.MinValue,minZ=float.MaxValue,maxZ=float.MinValue;
         public CoastalCourse(CourseData data)
         {
             Data=data;
             if (data.main==null || data.main.Length<3 || data.length<=0 || data.gates==null || data.gates.Length==0)
                 throw new ArgumentException("A course needs a measured loop and ordered timing gates.");
             if (HasFreight)
+            {
+                foreach(var point in data.freight)
+                {
+                    minX=Math.Min(minX,point.x);maxX=Math.Max(maxX,point.x);
+                    minZ=Math.Min(minZ,point.z);maxZ=Math.Max(maxZ,point.z);
+                }
                 for (int i=1;i<data.freight.Length;i++)
                 {
                     var a=data.freight[i-1];var b=data.freight[i];
                     FreightLength+=(float)Math.Sqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z)+(b.y-a.y)*(b.y-a.y));
                 }
+            }
         }
         public bool HasFreight => Data.freight!=null && Data.freight.Length>1;
         public float ForkStart => HasFreight?Data.freight[0].t:0;
@@ -73,7 +81,7 @@ namespace SpeedEmpire.Coastal
         public RoadSample Project(float x,float z,bool preferred,ref int mainHint,ref int branchHint)
         {
             RoadSample best=ProjectLane(Data.main,x,z,false,ref mainHint);
-            if(HasFreight)
+            if(HasFreight && x>=minX-best.error-1 && x<=maxX+best.error+1 && z>=minZ-best.error-1 && z<=maxZ+best.error+1)
             {
                 var branch=ProjectLane(Data.freight,x,z,true,ref branchHint);
                 // Retain the chosen line while both surfaces overlap at a junction.

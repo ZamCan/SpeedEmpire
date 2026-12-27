@@ -9,6 +9,7 @@ namespace SpeedEmpire.Coastal
             new Color32(181,76,53,255),new Color32(67,108,124,255),new Color32(216,197,157,255),
             new Color32(76,101,81,255),new Color32(154,156,165,255)
         };
+        static readonly string[] Packages={null,"NightfallTouring","VortexAero","AfterburnTrack","PhantomTail"};
         readonly Transform[] knuckles=new Transform[4], wheels=new Transform[4];
         readonly List<Renderer> bodies=new List<Renderer>();
         readonly List<int> lampSlots=new List<int>();
@@ -30,6 +31,7 @@ namespace SpeedEmpire.Coastal
                 var list=lod==0?near:far;
                 var body=CoastalStage.Model(lod==0?"Coupe":"CoupeFar",a.chassis).GetComponent<Renderer>();
                 list.Add(body);a.bodies.Add(body);int tail=-1;
+                if(carId>0 && carId<Packages.Length)list.Add(CoastalStage.Model(Packages[carId],a.chassis).GetComponent<Renderer>());
                 var materials=body.sharedMaterials;
                 for(int j=0;j<materials.Length;j++)
                 {
