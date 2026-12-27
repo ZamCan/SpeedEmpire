@@ -24,7 +24,7 @@ This audit describes the two pre-overhaul commits. Read the current diff against
 
 [Default implementation](https://github.com/ZamCan/SpeedEmpire/tree/4f33868c3564a18ed6c911883bdf6ce821dfcbe1) · [Foundation implementation](https://github.com/ZamCan/SpeedEmpire/tree/33651432d8bf594c480c8ce9a5e43f4f3435e3eb) · [Original roadmap](https://github.com/ZamCan/SpeedEmpire/blob/461ea46b4/PROJECT_STRUCTURE.md)
 
-**Where to resume on the overhaul branch.** Enter **Neon Harbor → Free Drive** to inspect the steady camera, assist, checkpoint chevrons, north quay and moving ferry. Watch the skyline as you turn away and back. Then use **Start Race** for checkpoint splits, four finishing places and **Race Again**. The rivals currently follow fixed lanes at fixed speeds. Start the next handling pass with a braking point and an actual passing decision on the opening bend. The freight-yard split and jump below still need to be built. Record an editor baseline and a phone run before expanding the scenery.
+**Current implementation.** The normal scene now opens Harbor Shift. Start Race and Free Drive use the new rigidbody motor, reusable native meshes, working ferry port and original race interface. The two lines and optional service ramp are authored in `Tools/Art/courses.py`. The profile and the legacy circuit tests remain available. Run the editor drive capture and compare it with the measured device gates below. The audit above describes the earlier default and donor revisions.
 
 ## The flagship drive
 

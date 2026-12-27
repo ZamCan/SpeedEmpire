@@ -1,15 +1,16 @@
 name: Racing checks
-
 on:
   pull_request:
     paths:
-      - "Assets/Scripts/**"
+      - "Assets/**"
       - "Tests/**"
+      - "Tools/**"
+      - "Packages/**"
+      - "ProjectSettings/**"
       - ".github/workflows/racing-checks.yml"
-
+  workflow_dispatch:
 permissions:
   contents: read
-
 jobs:
   racing:
     runs-on: ubuntu-24.04
@@ -19,7 +20,51 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Check circuit geometry
-        run: dotnet run --configuration Release --project Tests/CircuitLayoutChecks
-      - name: Check driving, controls and progression
-        run: dotnet run --configuration Release --project Tests/GameplayChecks
+      - run: python3 Tools/CI/check_assets.py
+      - run: dotnet run --configuration Release --project Tests/CircuitLayoutChecks
+      - run: dotnet run --configuration Release --project Tests/GameplayChecks
+      - run: dotnet run --configuration Release --project Tests/CoastalChecks
+  editor-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Compile runtime, importer and driving harness against the pinned Unity editor
+        run: bash Tools/CI/compile_unity.sh
+  play-mode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+    steps:
+      - name: Check for an activated editor license
+        id: activation
+        shell: bash
+        run: |
+          if [[ -n "$UNITY_LICENSE" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unity Play Mode did not run. No editor license is configured." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.activation.outputs.available == 'true'
+        uses: actions/checkout@v4
+      - if: steps.activation.outputs.available == 'true'
+        name: Start the normal scene and drive both lines in Unity
+        shell: bash
+        run: |
+          license_dir="$(mktemp -d)"
+          trap 'rm -rf "$license_dir"' EXIT
+          echo -n "$UNITY_LICENSE" > "$license_dir/Unity_lic.ulf"
+          docker run --rm -v "$PWD:/project" -v "$license_dir:/root/.local/share/unity3d/Unity:ro" -w /project unityci/editor:ubuntu-2022.3.62f1-base-3 \
+            xvfb-run -a /opt/unity/Editor/Unity -batchmode -force-glcore -screen-width 1280 -screen-height 720 \
+            -projectPath /project -executeMethod SpeedEmpire.Coastal.Editor.CoastalDriveCheck.Run -logFile /project/unity-drive.log
+      - if: always() && steps.activation.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-drive-captures
+          path: |
+            CoastalCaptures/
+            unity-drive.log

@@ -14,12 +14,14 @@ public class InputHandler : MonoBehaviour
     {
         bool brake = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
         bool throttle = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
-        if (autoThrottle)
-            acceleration = brake || touchAcceleration < 0f ? -1f : 1f;
+        if (brake || touchAcceleration < 0f)
+            acceleration = -1f;
+        else if (autoThrottle)
+            acceleration = 1f;
         else if (Mathf.Abs(touchAcceleration) > 0.01f)
             acceleration = touchAcceleration;
         else
-            acceleration = (throttle ? 1f : 0f) - (brake ? 1f : 0f);
+            acceleration = throttle ? 1f : 0f;
         steering = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f)
             - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
         steering = Mathf.Abs(touchSteering) > Mathf.Abs(steering) ? touchSteering : steering;

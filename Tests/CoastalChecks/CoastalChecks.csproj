@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Coastal/CoastalCourse.cs" Link="CoastalCourse.cs" />
+    <None Include="../../Assets/Resources/Coastal/Courses/*.json" CopyToOutputDirectory="PreserveNewest" Link="Courses/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

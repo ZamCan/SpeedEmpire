@@ -46,6 +46,13 @@ public class PlayerManager : MonoBehaviour
         if (!playerData.unlockedCars.Contains(0))
             playerData.unlockedCars.Add(0);
 
+        if (playerData.engineLevels == null || playerData.engineLevels.Length != 5)
+            Array.Resize(ref playerData.engineLevels, 5);
+        for (int i = 0; i < playerData.engineLevels.Length; i++)
+            playerData.engineLevels[i] = Math.Max(0, Math.Min(3, playerData.engineLevels[i]));
+        if (playerData.selectedCar < 0 || playerData.selectedCar >= 5 || !IsCarUnlocked(playerData.selectedCar))
+            playerData.selectedCar = 0;
+
         isInitialized = true;
         SavePlayerData();
     }
@@ -109,6 +116,22 @@ public class PlayerManager : MonoBehaviour
         }
 
         playerData.selectedCar = carId;
+        SavePlayerData();
+        return true;
+    }
+
+    public int EngineLevel(int carId) => carId >= 0 && carId < playerData.engineLevels.Length
+        ? playerData.engineLevels[carId] : 0;
+
+    public int EnginePrice(int carId) => 650 + 550 * EngineLevel(carId);
+
+    public bool TryUpgradeEngine(int carId)
+    {
+        if (carId < 0 || carId >= 5 || !IsCarUnlocked(carId) || EngineLevel(carId) >= 3) return false;
+        int cost = EnginePrice(carId);
+        if (playerData.coins < cost) return false;
+        playerData.coins -= cost;
+        playerData.engineLevels[carId]++;
         SavePlayerData();
         return true;
     }
@@ -202,6 +225,7 @@ public class PlayerData
     public int totalDistance = 0;
     public System.Collections.Generic.List<int> unlockedCars = new System.Collections.Generic.List<int>();
     public int selectedCar = 0;
+    public int[] engineLevels = new int[5];
     public long lastOfflineEarningTime = 0;
     public bool offlineEarningUtc = false;
     public bool soundEnabled = true;

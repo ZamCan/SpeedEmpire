@@ -1,73 +1,33 @@
 # SpeedEmpire
 
-SpeedEmpire is a Unity 3D arcade racing prototype. Its included scene builds
-three distinct closed circuits: Neon Harbor, Sunset Ridge and Pine Valley.
-Traffic includes cars, motorcycles on the latter two circuits, and
-oncoming vehicles on Pine Valley. Movable roadwork barrels add obstacles.
-Cars, scenery, trackside spectator figures, roads and menus are made from
-procedural meshes and Unity primitives at runtime. The cars are fictional,
-and the spectator figures are stylized rather than photorealistic.
-Neon Harbor opens onto a north quay with a moving passenger ferry. Its distant
-skyline reuses the [original environment artwork from the foundation branch](https://github.com/ZamCan/SpeedEmpire/blob/33651432d8bf594c480c8ce9a5e43f4f3435e3eb/Assets/Resources/Environments/NeonCity.png).
-The fictional sports cars use a tapered procedural body mesh rather than
-a rectangular chassis and their wheels rotate with movement; vehicle physics
-remains arcade-style.
-The asphalt uses the ambientCG Asphalt 001 color map (CC0 1.0); see
-[ambientCG](https://ambientcg.com/view?id=Asphalt001) and its
-[license](https://ambientcg.com/license).
+An offline Unity arcade racer set around a working Indian Ocean ferry port. Harbor Shift is a 1.03 km circuit. Take the freight-yard cut under the crane, run the wide sea wall, or line up with the service ramp on the approach home. A two-lap race starts with four physical cars. Free Drive opens the same road with automatic throttle and a steady camera.
 
-## Run
+![Blender driving-view render of the Harbor Shift assets](docs/previews/harbor-grid.jpg)
 
-1. Open this folder with Unity **2022.3 LTS** or newer.
-2. Open `Assets/Scenes/SpeedEmpire.unity` and press **Play**.
-3. Choose a circuit using the arrows. **Start Race** starts a timed race with
-   manual throttle. **Free Drive** opens the circuit with automatic throttle,
-   a steady camera field of view and an empty road. Steer, hold the brake to
-   slow down, and release it to accelerate again. Free Drive has no time
-   limit or race rewards. Use **Pause → Back to Menu** to leave either mode.
-   Drive with **WASD** or the arrow keys, hold **Space** for nitro and use
-   **Esc** to pause. Touch controls support simultaneous steering and pedals.
-   Amber chevrons mark the next checkpoint. Press **R** or **Reset** to
-   recover just beyond the last accepted checkpoint, or to the grid before
-   the first one. Recovery keeps earned laps and the current boost charge.
-4. In a timed race, three rivals share the same ordered checkpoints and finish
-   gantry. The HUD shows your position at the last split. After three laps,
-   your place determines the payout. First place earns a win. Cars reaching
-   the same split on the same physics step share the player's displayed place.
-   Use **Race Again** for an immediate rematch. Earnings and the unlocked car
-   collection save locally.
+## Open and drive
 
-   Offline earnings are 100 coins per minute, capped at eight hours per absence.
-   They are claimed once when the game starts or resumes, using the device's UTC
-   clock. Existing profiles with legacy local timestamps start a fresh interval;
-   offline earnings are local and cannot be trusted for competitive rankings.
-   While running, the game checkpoints the timestamp once a minute to limit
-   overcounting after an unexpected shutdown.
-   The race HUD shows the next checkpoint, time remaining, and nitro charge.
+Open the repository root in Unity **2022.3.62f1**, then open **Assets/Scenes/SpeedEmpire.unity**. Choose **Speed Empire → Open harbor in Scene view** to frame the starter coupe. Press **Play → Race** for Harbor Shift or **Free drive** to explore. The course selector also opens Neon Harbor, Sunset Ridge and Pine Valley. Pine Valley has oncoming traffic.
 
-The scene is selected as the build's starting scene in
-`ProjectSettings/EditorBuildSettings.asset`. The UGUI dependency is declared
-in `Packages/manifest.json`.
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Steer | A/D or left/right arrows | Left/right pads |
+| Accelerate | W or up arrow | Gas, or enable automatic throttle in Settings |
+| Brake / start a drift | S or down arrow while steering | Brake while steering |
+| Finish the drift | Ease steering toward center | Release the steering pad |
+| Boost | Hold Space | Hold Boost |
+| Return to the road | R | Recover |
+| Pause / resume | Escape | Pause / Resume |
 
-This repository contains procedural prototype visuals, not licensed production
-vehicle models, soundtracks, or a configured online leaderboard. Firebase cloud
-sync and ad delivery are deliberately disabled until production credentials,
-SDK packages, and platform-specific ad units are supplied; progression remains
-available offline.
-The Unity build, device performance, accessibility, platform compliance and
-store-release requirements still need validation before launch.
+Race earnings and local engine upgrades use the existing player profile. Garage shows ownership, tuning level, cost and currency. Settings persist the throttle mode, handedness, camera, frame-rate target and two audio levels. Free Drive uses automatic throttle. Race results report place, time and credits and have a one-tap retry.
 
-With the .NET 8 SDK, `dotnet run --project Tests/CircuitLayoutChecks` checks
-circuit geometry and `dotnet run --project Tests/GameplayChecks` checks driving,
-touch input, offline earnings, profile recovery, garage transactions, HUD safe
-areas, and race flow against lightweight Unity stubs. These do not replace
-Unity or device tests.
+## Inspect the assets
 
-The game pauses when it loses focus or is backgrounded; use **Resume Race** to
-continue. If a local player profile is unreadable, its original contents are
-retained under the `PlayerDataCorruptJSON` PlayerPrefs key before a new profile
-is created.
+Edit the control points, landmarks and branch in `Tools/Art/courses.py`. Run it with Python and NumPy to bake the course JSON and road meshes. The drag-and-drop models and materials live under **Assets/Resources/Coastal**. Harbor Shift has an original terminal frontage, ferry, crane, freight stacks, roll-up loading bays, ticket windows and passengers. The body, wheels and materials can also be reused independently in another scene.
 
-The [engineering master prompt](docs/MASTER_ENGINEERING_PROMPT.md) documents the
-two Unity branches, the proposed Harbor Shift event, and the playtests and
-phone measurements for the next milestones.
+[Starter coupe](docs/previews/starter-coupe.jpg) · [Freight yard](docs/previews/freight-yard.jpg) · [Asset credits and licensing](docs/ASSET_CREDITS.md) · [Original engineering brief and audit](docs/MASTER_ENGINEERING_PROMPT.md)
+
+## Verification
+
+Run `python3 Tools/CI/check_assets.py` and the three .NET 8 console projects in `Tests`. The pull-request workflow also compiles the game and importer against Unity 2022.3.62f1 assemblies. In an activated editor, **Speed Empire → Drive both harbor lines and capture** runs the live scene with physics opponents, results, retry, Free Drive, pause and recovery. It writes PNGs and a drive log to `CoastalCaptures` and restores the local progression profile afterward. Close Play mode before starting the check.
+
+The three images above were rendered from the game meshes in Blender. Actual Unity driving captures have their own output directory. Device frame times, touch feel, Android installation size and first-time player preferences require a measured build and device session.
