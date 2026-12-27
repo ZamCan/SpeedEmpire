@@ -11,7 +11,8 @@ public class GameStateManager : MonoBehaviour
         Leaderboard,
         Settings,
         Paused,
-        Loading
+        Loading,
+        Results
     }
 
     private GameState currentState = GameState.MainMenu;
@@ -34,7 +35,7 @@ public class GameStateManager : MonoBehaviour
         Debug.Log($"[GameStateManager] State changed: {previousState} -> {currentState}");
 
         // Adjust time scale based on state
-        if (newState == GameState.Paused)
+        if (newState == GameState.Paused || newState == GameState.Results)
             Time.timeScale = 0f;
         else
             Time.timeScale = 1f;

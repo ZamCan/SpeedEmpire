@@ -94,6 +94,66 @@ internal static class Program
         Time.deltaTime = 0.02f;
     }
 
+    private static void CheckRankedFinishes(TrackManager track, CarController car)
+    {
+        var race = new RaceManager();
+        race.Configure(track, car, 1, false);
+        var playerCollider = new Collider { car = car, attachedRigidbody = new Rigidbody() };
+        var opponents = new Collider[3];
+        for (int i = 0; i < opponents.Length; i++)
+        {
+            opponents[i] = new Collider { rival = new RivalDriver() };
+            race.RegisterRival(opponents[i].rival);
+        }
+        race.RegisterRival(opponents[0].rival);
+        Check(race.FieldSize == 4, "Each registered car must count once.");
+        var gates = new RuntimeRaceGate[TrackManager.CheckpointCount + 1];
+        for (int i = 0; i < gates.Length; i++)
+        {
+            gates[i] = new RuntimeRaceGate();
+            gates[i].Initialize(race, car, i == TrackManager.CheckpointCount ? -1 : i);
+        }
+        void Cross(Collider driver, int gate) => Call(gates[gate], "OnTriggerEnter", driver);
+
+        int previousReward = int.MaxValue;
+        PlayerData profile = GameManager.Instance.GetPlayerManager().GetPlayerData();
+        for (int ahead = 0; ahead <= opponents.Length; ahead++)
+        {
+            race.InitializeRace();
+            int races = profile.totalRaces, wins = profile.raceWins, coins = profile.coins;
+            int saves = PlayerPrefs.SaveCount;
+            race.FinishRace(true);
+            Check(race.IsRaceActive() && race.SplitPlace == 0, "A race requires valid gates to finish.");
+            Cross(opponents[0], 1);
+            Cross(opponents[0], 3);
+            opponents[0].rival.transform.forward = Vector3.forward * -1f;
+            Cross(opponents[0], 0);
+            opponents[0].rival.transform.forward = Vector3.forward;
+            playerCollider.attachedRigidbody.velocity = Vector3.forward * -1f;
+            Cross(playerCollider, 0);
+            Check(race.GetNextCheckpoint() == 0, "Being pushed backwards through a gate must not count.");
+            playerCollider.attachedRigidbody.velocity = Vector3.forward;
+            Call(race, "FixedUpdate");
+            for (int gate = 0; gate < gates.Length; gate++)
+            {
+                for (int i = 0; i < ahead; i++) Cross(opponents[i], gate);
+                Call(race, "FixedUpdate");
+                if (ahead < opponents.Length) Cross(opponents[ahead], gate);
+                Cross(playerCollider, gate);
+                Check(race.SplitPlace == ahead + 1, "A split must count earlier opponents and share same-tick ties.");
+                for (int i = ahead + 1; i < opponents.Length; i++) Cross(opponents[i], gate);
+            }
+            Check(race.FinishPlace == ahead + 1 && race.WasWon() == (ahead == 0),
+                "Only arriving first may award a win.");
+            Check(race.GetLastReward() > 0 && race.GetLastReward() < previousReward
+                && profile.coins == coins + race.GetLastReward(), "Payouts must reflect the finishing place.");
+            previousReward = race.GetLastReward();
+            race.FinishRace(true);
+            Check(profile.totalRaces == races + 1 && profile.raceWins == wins + (ahead == 0 ? 1 : 0)
+                && PlayerPrefs.SaveCount == saves + 1, "Each result must update the existing profile once.");
+        }
+    }
+
     private static void Main()
     {
         CarBodyGeometry.Build(out CarBodyGeometry.Point[] bodyVertices, out int[] bodyTriangles);
@@ -327,6 +387,7 @@ internal static class Program
         Time.deltaTime = 0.02f;
         CheckDriveRecovery(race, track, car, body);
         CheckFreeDrive(race, car);
+        CheckRankedFinishes(track, car);
 
         var state = new GameStateManager();
         state.ChangeState(GameStateManager.GameState.InRace);
@@ -339,6 +400,10 @@ internal static class Program
         state.PauseGame();
         state.ChangeState(GameStateManager.GameState.MainMenu);
         Check(!state.IsPaused(), "Leaving the paused state must clear pause status.");
+        state.ChangeState(GameStateManager.GameState.Results);
+        Check(Time.timeScale == 0, "Results must freeze the field.");
+        state.ChangeState(GameStateManager.GameState.InRace);
+        Check(Time.timeScale == 1, "Retry from results must restart the race clock.");
         Console.WriteLine("Driving, touch, offline earnings, persistence, race lifecycle and pause checks passed.");
     }
 }

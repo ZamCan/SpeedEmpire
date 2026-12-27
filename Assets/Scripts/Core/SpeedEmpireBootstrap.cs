@@ -102,9 +102,14 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             string gate = next < TrackManager.CheckpointCount
                 ? "CHECKPOINT " + (next + 1) + " / " + TrackManager.CheckpointCount : "FINISH LINE";
             speedText.text = Mathf.RoundToInt(playerCar.GetCurrentSpeed()).ToString("000");
-            raceText.text = race.IsFreeDrive ? "FREE DRIVE\nAUTO THROTTLE\n" + gate
-                : "LAP " + Mathf.Min(race.GetCurrentLap() + 1, 3) + " / 3\n" + gate
-                    + "\nTIME LEFT  " + FormatTime(race.GetRemainingTime());
+            if (race.IsFreeDrive) raceText.text = "FREE DRIVE\nAUTO THROTTLE\n" + gate;
+            else
+            {
+                string position = race.SplitPlace == 0 ? race.FieldSize + " RACERS"
+                    : "SPLIT " + race.SplitPlace + "/" + race.FieldSize;
+                raceText.text = "LAP " + Mathf.Min(race.GetCurrentLap() + 1, 3) + "/3     " + position
+                    + "\n" + gate + "\nTIME LEFT  " + FormatTime(race.GetRemainingTime());
+            }
             nitroText.text = "NITRO " + Mathf.RoundToInt(playerCar.GetNitroAmount() * 100f) + "%";
             nitroFlame.SetActive(playerCar.IsNitroActive());
             ShowCheckpointBeacons(next);
@@ -119,12 +124,12 @@ public class SpeedEmpireBootstrap : MonoBehaviour
             drivingHud.SetActive(false);
             checkpointBeacons.gameObject.SetActive(false);
             nitroFlame.SetActive(false);
-            resultHeading.text = race.WasWon() ? "RACE COMPLETE" : "TIME EXPIRED";
-            resultDetails.text = race.WasWon()
+            resultHeading.text = race.FinishPlace > 0 ? "PLACE  " + race.FinishPlace + " / " + race.FieldSize : "TIME EXPIRED";
+            resultDetails.text = race.FinishPlace > 0
                 ? "TIME  " + FormatTime(race.GetRaceTimer()) + "     REWARD  ¢ " + race.GetLastReward().ToString("N0")
                 : "Complete all three laps before the timer runs out.";
             resultPanel.SetActive(true);
-            Time.timeScale = 0f;
+            gameState.ChangeState(GameStateManager.GameState.Results);
         }
     }
 
@@ -507,7 +512,10 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         {
             GameObject rival = BuildCar("Rival " + (i + 1), carColors[i + 1]);
             rivals[i] = rival.AddComponent<RivalDriver>();
-            rivals[i].Initialize(track, 0.09f + i * 0.09f, 36f + i * 5f);
+            float grid = i == 0 ? 0.046f : 0.07f;
+            float lane = i == 1 ? 2.25f : -2.25f;
+            rivals[i].Initialize(track, grid, 86f + i * 11f, lane);
+            race.RegisterRival(rivals[i]);
         }
 
         chaseCamera.SetTargetCar(car.transform);
@@ -821,9 +829,12 @@ public class SpeedEmpireBootstrap : MonoBehaviour
         resultDetails = CreateText(resultPanel.transform, "", 24,
             new Color(0.65f, 0.78f, 0.86f), new Vector2(0.5f, 0.44f),
             new Vector2(0.5f, 0.44f), Vector2.zero, new Vector2(620f, 48f));
-        CreateButton(resultPanel.transform, "CONTINUE", new Vector2(0.5f, 0.3f),
-            new Vector2(0.5f, 0.3f), new Vector2(330f, 76f), Vector2.zero,
-            new Color(0.02f, 0.48f, 0.62f), ReturnToMenu, 24);
+        CreateButton(resultPanel.transform, "RACE AGAIN", new Vector2(0.35f, 0.3f),
+            new Vector2(0.35f, 0.3f), new Vector2(320f, 76f), Vector2.zero,
+            new Color(0.02f, 0.48f, 0.62f), StartRace, 24);
+        CreateButton(resultPanel.transform, "BACK TO MENU", new Vector2(0.65f, 0.3f),
+            new Vector2(0.65f, 0.3f), new Vector2(320f, 76f), Vector2.zero,
+            new Color(0.07f, 0.16f, 0.24f), ReturnToMenu, 24);
         resultPanel.SetActive(false);
     }
 

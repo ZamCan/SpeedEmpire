@@ -101,7 +101,9 @@ namespace UnityEngine
     public class Collider
     {
         public CarController car;
-        public T GetComponentInParent<T>() where T : class => car as T;
+        public RivalDriver rival;
+        public Rigidbody attachedRigidbody;
+        public T GetComponentInParent<T>() where T : class => car as T ?? rival as T;
     }
     public class Collision { public Vector3 relativeVelocity; }
     public class ParticleSystem { public void Play() { } public void Stop() { } }

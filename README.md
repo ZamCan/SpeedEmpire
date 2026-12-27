@@ -28,8 +28,12 @@ The asphalt uses the ambientCG Asphalt 001 color map (CC0 1.0); see
    Amber chevrons mark the next checkpoint. Press **R** or **Reset** to
    recover just beyond the last accepted checkpoint, or to the grid before
    the first one. Recovery keeps earned laps and the current boost charge.
-4. In a timed race, complete three laps in order through all three checkpoints and the finish
-   gantry. Race winnings and the unlocked car collection save locally.
+4. In a timed race, three rivals share the same ordered checkpoints and finish
+   gantry. The HUD shows your position at the last split. After three laps,
+   your place determines the payout. First place earns a win. Cars reaching
+   the same split on the same physics step share the player's displayed place.
+   Use **Race Again** for an immediate rematch. Earnings and the unlocked car
+   collection save locally.
 
    Offline earnings are 100 coins per minute, capped at eight hours per absence.
    They are claimed once when the game starts or resumes, using the device's UTC

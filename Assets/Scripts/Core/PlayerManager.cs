@@ -168,7 +168,9 @@ public class PlayerManager : MonoBehaviour
 
     public bool IsCarUnlocked(int carId) => playerData.unlockedCars.Contains(carId);
 
-    public int RecordRaceWin(int reward)
+    public int RecordRaceWin(int reward) => RecordRaceFinish(reward, true);
+
+    public int RecordRaceFinish(int reward, bool won)
     {
         if (reward < 0)
         {
@@ -178,7 +180,7 @@ public class PlayerManager : MonoBehaviour
         int before = Math.Max(0, playerData.coins);
         playerData.coins = (int)Math.Min(int.MaxValue, (long)before + reward);
         if (playerData.totalRaces < int.MaxValue) playerData.totalRaces++;
-        if (playerData.raceWins < int.MaxValue) playerData.raceWins++;
+        if (won && playerData.raceWins < int.MaxValue) playerData.raceWins++;
         SavePlayerData();
         return playerData.coins - before;
     }
