@@ -80,7 +80,8 @@ namespace UnityEngine
         public float yaw;
         public static Quaternion identity => new Quaternion();
         public static Quaternion Euler(float x, float y, float z) => new Quaternion { yaw = y };
-        public static Quaternion LookRotation(Vector3 forward) => new Quaternion();
+        public static Quaternion LookRotation(Vector3 forward) =>
+            Euler(0f, MathF.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 0f);
         public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion { yaw = a.yaw + b.yaw };
     }
 
@@ -100,7 +101,9 @@ namespace UnityEngine
     public class Collider
     {
         public CarController car;
-        public T GetComponentInParent<T>() where T : class => car as T;
+        public RivalDriver rival;
+        public Rigidbody attachedRigidbody;
+        public T GetComponentInParent<T>() where T : class => car as T ?? rival as T;
     }
     public class Collision { public Vector3 relativeVelocity; }
     public class ParticleSystem { public void Play() { } public void Stop() { } }

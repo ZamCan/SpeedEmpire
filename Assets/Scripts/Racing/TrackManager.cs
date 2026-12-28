@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 public class TrackManager : MonoBehaviour
 {
+    public const int CheckpointCount = 3;
+    private const float RecoveryClearanceMeters = 5f;
     [SerializeField] private Transform startPosition;
     [SerializeField] private Transform finishLine;
     [SerializeField] private List<Transform> checkpoints = new List<Transform>();
@@ -60,6 +62,24 @@ public class TrackManager : MonoBehaviour
     public int GetTrackLength() => trackLength;
     public bool HasWeatherEffects() => hasWeatherEffects;
     public float GetCircuitLength() => layout != null ? (float)layout.Length : 1f;
+
+    // Gate zero is the finish. The remaining gates are ordered around the lap.
+    public static float GateProgress(int gateNumber) => (float)gateNumber / (CheckpointCount + 1);
+
+    public void GetRecoveryPose(int passedCheckpoints, out Vector3 position, out Quaternion rotation)
+    {
+        if (passedCheckpoints == 0)
+        {
+            position = GetStartPosition();
+            rotation = GetStartRotation();
+            return;
+        }
+
+        float progress = GateProgress(passedCheckpoints) + RecoveryClearanceMeters / GetCircuitLength();
+        position = GetWorldPointAt(progress, 0.55f);
+        rotation = Quaternion.LookRotation(GetForwardAt(progress));
+    }
+
     public Vector3 GetWorldPointAt(float progress, float height = 0f)
     {
         if (layout == null) return trackCenter + Vector3.up * height;

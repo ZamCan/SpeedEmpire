@@ -7,3 +7,7 @@
 /UserSettings/
 **/bin/
 **/obj/
+
+__pycache__/
+*.pyc
+/CoastalCaptures/

@@ -15,13 +15,18 @@ public class RuntimeRaceGate : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (race == null || player == null || other.GetComponentInParent<CarController>() != player)
+        if (race == null || player == null) return;
+        if (other.GetComponentInParent<CarController>() == player)
+        {
+            if (Vector3.Dot(player.transform.forward, transform.forward) <= 0.2f) return;
+            Rigidbody body = other.attachedRigidbody;
+            if (body != null && Vector3.Dot(body.velocity, transform.forward) <= 0f) return;
+            if (checkpointIndex < 0) race.OnLapCrossFinishLine();
+            else race.OnCheckpointPassed(checkpointIndex);
             return;
-        if (Vector3.Dot(player.transform.forward, transform.forward) <= 0.2f)
-            return;
-        if (checkpointIndex < 0)
-            race.OnLapCrossFinishLine();
-        else
-            race.OnCheckpointPassed(checkpointIndex);
+        }
+        RivalDriver rival = other.GetComponentInParent<RivalDriver>();
+        if (rival != null && Vector3.Dot(rival.transform.forward, transform.forward) > 0.2f)
+            race.OnRivalGatePassed(rival, checkpointIndex);
     }
 }

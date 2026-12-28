@@ -66,7 +66,7 @@ public class HoldDriveButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
         if (buttonThrottle) throttle = held;
         if (buttonBrake) brake = held;
         if (buttonNitro) nitro = held;
-        InputHandler.SetTouchInput((throttle ? 1f : 0f) - (brake ? 1f : 0f),
+        InputHandler.SetTouchInput(brake ? -1f : throttle ? 1f : 0f,
             (right ? 1f : 0f) - (left ? 1f : 0f), nitro);
     }
 

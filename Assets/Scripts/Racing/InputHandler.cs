@@ -8,23 +8,32 @@ public class InputHandler : MonoBehaviour
     private float acceleration;
     private float steering;
     private bool nitroPressed;
+    private bool autoThrottle;
 
     private void Update()
     {
-        HandleKeyboardInput();
-        if (Mathf.Abs(touchAcceleration) > 0.01f)
+        bool brake = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
+        bool throttle = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
+        if (brake || touchAcceleration < 0f)
+            acceleration = -1f;
+        else if (autoThrottle)
+            acceleration = 1f;
+        else if (Mathf.Abs(touchAcceleration) > 0.01f)
             acceleration = touchAcceleration;
-        steering = Mathf.Abs(touchSteering) > Mathf.Abs(steering) ? touchSteering : steering;
-        nitroPressed |= touchNitro;
-    }
-
-    private void HandleKeyboardInput()
-    {
-        acceleration = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f)
-            - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
+        else
+            acceleration = throttle ? 1f : 0f;
         steering = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f)
             - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
-        nitroPressed = Input.GetKey(KeyCode.Space);
+        steering = Mathf.Abs(touchSteering) > Mathf.Abs(steering) ? touchSteering : steering;
+        nitroPressed = Input.GetKey(KeyCode.Space) || touchNitro;
+    }
+
+    public void SetAutoThrottle(bool enabled)
+    {
+        autoThrottle = enabled;
+        acceleration = enabled ? 1f : 0f;
+        steering = 0f;
+        nitroPressed = false;
     }
 
     public static void SetTouchInput(float throttle, float steer, bool nitro)

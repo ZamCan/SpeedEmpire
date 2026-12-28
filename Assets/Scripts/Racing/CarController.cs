@@ -147,19 +147,30 @@ public class CarController : MonoBehaviour
     }
 
     public void ResetCar(Vector3 startPosition)
+        => ResetCar(startPosition, transform.rotation);
+
+    public void ResetCar(Vector3 position, Quaternion rotation)
     {
-        currentSpeed = 0f;
         currentNitro = 1f;
         nitroActive = false;
         nitroAvailable = true;
         nitroTimer = 0f;
         if (nitroEffect != null) nitroEffect.Stop();
-        transform.position = startPosition;
+        RecoverAt(position, rotation);
+    }
+
+    public void RecoverAt(Vector3 position, Quaternion rotation)
+    {
+        currentSpeed = 0f;
+        if (rb == null) rb = GetComponent<Rigidbody>();
         if (rb != null)
         {
             rb.velocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
+            rb.position = position;
+            rb.rotation = rotation;
         }
+        transform.SetPositionAndRotation(position, rotation);
     }
 
     private void OnCollisionEnter(Collision collision)

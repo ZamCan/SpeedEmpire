@@ -13,6 +13,7 @@
     <Compile Include="../../Assets/Scripts/Racing/InputHandler.cs" Link="InputHandler.cs" />
     <Compile Include="../../Assets/Scripts/Racing/RaceManager.cs" Link="RaceManager.cs" />
     <Compile Include="../../Assets/Scripts/Racing/RuntimeRaceGate.cs" Link="RuntimeRaceGate.cs" />
+    <Compile Include="../../Assets/Scripts/Racing/RivalDriver.cs" Link="RivalDriver.cs" />
     <Compile Include="../../Assets/Scripts/Racing/TrackManager.cs" Link="TrackManager.cs" />
     <Compile Include="../../Assets/Scripts/Racing/TrafficDriver.cs" Link="TrafficDriver.cs" />
     <Compile Include="../../Assets/Scripts/Racing/WheelVisuals.cs" Link="WheelVisuals.cs" />
