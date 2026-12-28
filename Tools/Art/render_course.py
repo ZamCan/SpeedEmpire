@@ -50,7 +50,7 @@ start=point(0);yaw=math.degrees(math.atan2(-start['rz'],start['rx']))
 arch=place('TimingGantry',start['x'],start['y'],start['z'],yaw)
 for i in range(3):place('StartLamp',(i-1)*.84,5.31,-.43,parent=arch)
 for p in data['props']:place(p['model'],p['x'],p['y'],p['z'],p['yaw'],p['scale'])
-place('PassengerFerry',181,0,45,8)
+vessel=place('PassengerFerry',181,0,45,8)
 def sign(p):
     a=math.radians(p['yaw']);r=(math.cos(a),-math.sin(a));x,y,z=p['x'],p['y'],p['z']
     for d in (-2.65,2.65):box('Sign post',x+r[0]*d,y+1.7,z+r[1]*d,.14,3.4,.15,'Galvanized',p['yaw'])
@@ -83,3 +83,12 @@ for rr in gridcars:
     for child in rr.children:child.hide_render=True
 shot('starter-coupe',c+f*4.9+r*4.2+Vector((0,0,1.75)),c+Vector((0,0,.60)),43)
 shot('freight-yard',(157,11,46),(85,102,4),34)
+
+# Broadside view of the ferry as it passes the working quay.
+clock=19.9;angle=.45+clock*.046
+vessel.location=(185+13*math.cos(angle),49+57*math.sin(angle),-.28)
+heading=Vector((-13*math.sin(angle),57*math.cos(angle),0)).normalized()
+vessel.rotation_euler.z=-math.atan2(heading.x,heading.y)
+right=Vector((heading.y,-heading.x,0));ship=vessel.location.copy();dolly=1.25
+eye=ship+right*(22.75-dolly*.36)-heading*(5.65+dolly*.45)+Vector((0,0,5.2+dolly*.10))
+shot('ferry-terminal',eye,ship+Vector((-1.7,1.4,2.48)),37)

@@ -45,7 +45,16 @@ def shed():
     m=Mesh();m.box((0,3.8,0),(26,7.6,14),'Siding')
     for s in (-1,1):
         for i in range(34):m.box((-12.7+i*.77,3.7,s*7.04),(.09,7.4,.11),'Galvanized')
-        m.polygon([(-13,7.55,s*7),(-13,9.65,0),(13,9.65,0),(13,7.55,s*7)][::s], 'Roof')
+        m.polygon([(-13,7.55,s*7),(-13,9.65,0),(13,9.65,0),(13,7.55,s*7)][::-s], 'Roof')
+    for side in (-1,1):
+        x=side*13.03
+        m.polygon([(x,7.53,-7),(x,9.64,0),(x,7.53,7)][::side],'Siding')
+        m.box((x,7.63,0),(.10,.13,13.9),'Galvanized')
+        for i in range(6):
+            m.box((x+side*.09,7.90+i*.13,0),(.12,.07,2.50-.18*i),'Steel')
+        for i in range(15):
+            x0=-12.75+i*1.82
+            m.rod((x0,7.58,side*6.98),(x0,9.69,0),.031,'Galvanized',4)
     for x in (-8,0,8):
         m.box((x,2.25,-7.13),(5.15,4.5,.19),'Rubber')
         for j in range(12):m.box((x,.45+j*.31,-7.25),(4.82,.26,.12),'Galvanized')
@@ -100,13 +109,38 @@ def ferry():
         sections=[(-9,.74,.85),(-7,1.1,1.25),(3,1.13,1.4),(7,.85,1.4),(9,.08,1.65)]
         rings=[]
         for z,w,h in sections:rings.append([(s*2.0-w,.25,z),(s*2.0-w,h,z),(s*2.0+w,h,z),(s*2.0+w,.25,z),(s*2.0,-.36,z)])
+        m.polygon(rings[0],'Marine');m.polygon(rings[-1][::-1],'Bone')
         for a,b in zip(rings,rings[1:]):
             for k in range(5):m.polygon([a[k],b[k],b[(k+1)%5],a[(k+1)%5]],'Bone' if k<3 else 'Marine')
     m.box((0,1.36,0),(6.6,.54,14.8),'Bone');m.box((0,2.6,-.55),(5.85,2.22,10.8),'Glass')
     for z in range(-5,6,2):
         for s in (-1,1):m.box((s*2.95,2.6,z),(.15,2.16,.18),'Bone')
     m.box((0,3.81,-.4),(6.6,.27,12.7),'Bone');m.box((0,4.38,1.85),(3.6,1.1,3.9),'Marine')
-    m.rod((0,4.9,2),(0,6.9,2),.08,'Galvanized');m.write('PassengerFerry')
+    m.rod((0,4.9,2),(0,6.9,2),.08,'Galvanized')
+    # The passenger cabin has a wraparound glazing ribbon and weatherproof corner mullions.
+    for z in (-5.99,4.89):
+        for x in (-2.80,-1.48,0,1.48,2.80):m.box((x,2.63,z),(.13,1.98,.14),'Bone')
+        for y in (1.88,3.47):m.box((0,y,z),(5.72,.12,.15),'Bone')
+    for side in (-1,1):
+        for z in (-7.05,5.46,7.15):
+            m.rod((side*3.0,1.57,z),(side*3.0,2.42,z),.048,'Galvanized',6)
+        for z0,z1 in [(-7.05,-5.95),(4.9,7.15)]:
+            for y in (1.99,2.42):m.rod((side*3,y,z0),(side*3,y,z1),.042,'Galvanized',6)
+        for y in (1.99,2.42):m.rod((side*.72,y,-7.05),(side*3,y,-7.05),.044,'Galvanized',6)
+        m.rod((side*.72,1.57,-7.05),(side*.72,2.42,-7.05),.047,'Galvanized',6)
+        m.box((side*2.97,2.04,-3.5),(.22,.53,.72),'Ochre')
+        for z in (-4.01,-2.75):
+            for xoff in (-.32,.32):
+                m.rod((side*1.75+xoff,4.01,z),(side*1.75+xoff,4.20,z),.063,'Steel',6)
+        m.rod((side*1.75,4.26,-4.30),(side*1.75,4.26,-2.48),.29,'Bone',12)
+        for z in (-4.00,-2.78):m.rod((side*1.75,4.26,z),(side*1.75,4.26,z+.07),.304,'Steel',12)
+        for z in (.55,1.72,2.89):m.box((side*1.823,4.51,z),(.12,.57,.91),'CarGlass')
+    for x in (-1.18,0,1.18):m.box((x,4.51,3.841),(.97,.56,.12),'CarGlass')
+    m.box((0,5.00,1.84),(4.00,.16,4.24),'Bone')
+    m.rod((-.96,6.25,2),(.96,6.25,2),.057,'Galvanized',8)
+    m.rod((0,5.80,2),(.73,6.25,2),.039,'Galvanized',6)
+    m.box((0,6.58,2),(.92,.105,.31),'Bone')
+    m.write('PassengerFerry')
 
 if __name__=='__main__':
     for color in ['Oxide','Marine','Sage']:container(color)
